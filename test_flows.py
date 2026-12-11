@@ -18,6 +18,10 @@ class Flows(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.http.shutdown(); cls.http.server_close(); cls.thread.join(); cls.temp.cleanup()
+    def setUp(self):
+        # Each test gets a fresh rate window; explicit limiter tests still exercise 429.
+        with server.RATE_LOCK:server.RATE_BUCKETS.clear()
+
     def request(self,path,data=None,token='test-super'):
         if path=='undo' and data is not None:data={'reason':'测试误核销',**data}
         req=urllib.request.Request(self.base+'/api/'+path,data=json.dumps(data).encode() if data is not None else None,headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+token} if token else {})})

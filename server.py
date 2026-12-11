@@ -1,5 +1,6 @@
 import json, sqlite3, secrets, time, os, csv, io
 import subprocess
+import queue
 import points
 import mall
 import audit_exports
@@ -366,8 +367,14 @@ class AppServer:
                 ['node', str(Path(__file__).with_name('gateway.js'))], env=env,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
-            line = self.gateway.stdout.readline().strip()
+            startup=queue.Queue(maxsize=1)
+            threading.Thread(target=lambda:startup.put(self.gateway.stdout.readline().strip()),daemon=True).start()
+            try:line=startup.get(timeout=15)
+            except queue.Empty:
+                self.gateway.terminate();self.gateway.wait(timeout=5)
+                raise RuntimeError('HTTP入口启动超过15秒，请检查端口占用与APP_EDGE配置')
             if not line:
+                self.gateway.wait(timeout=5)
                 raise RuntimeError('HTTP gateway startup failed: '+self.gateway.stderr.read())
             self.server_port = int(line)
             self.server_address = (address[0], self.server_port)
@@ -974,15 +981,22 @@ class Handler(SimpleHTTPRequestHandler):
         except sqlite3.Error: return self.reply({'error':'系统繁忙，请重试'},503)
         except OSError: return self.reply({'error':'存储暂时不可用，请重试'},503)
 if __name__=='__main__':
+    # Interactive previews use Node unless an ingress is explicitly requested.
+    # Merely having an old Go binary on disk must not change preview behavior.
+    os.environ.setdefault('APP_EDGE','node')
     initialize()
     resume_exports()
-    print('预约预览 http://127.0.0.1:8000  后台 http://127.0.0.1:8000/admin.html',flush=True)
-    print('本次管理员凭证 '+ADMIN,flush=True)
-    stop=threading.Event()
-    threading.Thread(target=backup_loop,args=(stop,),daemon=True).start()
-    threading.Thread(target=reminder_loop,args=(stop,),daemon=True).start()
     http=AppServer(('127.0.0.1',8000),Handler)
+    stop=threading.Event()
     try:
+        from urllib.request import build_opener,ProxyHandler
+        with build_opener(ProxyHandler({})).open('http://127.0.0.1:8000/',timeout=5) as response:
+            if response.status!=200:raise RuntimeError('预览首页自检失败')
+        print('预约预览 http://127.0.0.1:8000  后台 http://127.0.0.1:8000/admin.html',flush=True)
+        print('HTTP入口 '+os.environ['APP_EDGE']+' · 首页自检通过',flush=True)
+        print('本次管理员凭证 '+ADMIN,flush=True)
+        threading.Thread(target=backup_loop,args=(stop,),daemon=True).start()
+        threading.Thread(target=reminder_loop,args=(stop,),daemon=True).start()
         http.serve_forever()
     finally:
         stop.set()
