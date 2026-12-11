@@ -1,0 +1,9 @@
+# 第三方组件
+
+- public/vendor/jsQR.js：jsQR，许可证public/vendor/jsQR-LICENSE.txt。
+- public/fonts/fusion-pixel.woff2：Fusion Pixel字体，许可证见同目录。
+- requirements.txt：qrcode与pypng，安装时遵循上游发布包许可证；.vendor不提交。
+- Windows私有Go工具链与编译产物：Go BSD许可证，见tools/edge-proxy/Go-LICENSE.txt；SDK与可执行文件不提交。
+- 可选Caddy历史对照组件：Apache 2.0许可证，见tools/caddy/LICENSE；二进制不提交。
+
+Python、Node.js、Nginx以及操作系统运行时由部署者自行安装。第三方许可证与本项目自有代码的权利归属分开处理。

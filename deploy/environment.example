@@ -1,0 +1,37 @@
+# Copy to /etc/shiji.env, owned by root, mode 600.
+# Staging uses an isolated demonstration DB. APP_ENV=production blocks demo booking
+# unless requests carry a server-verified customer session.
+APP_ENV=staging
+ADMIN_TOKEN=REPLACE_WITH_A_NEW_RANDOM_SECRET
+APP_DB=/opt/shiji/data/reservations.db
+BACKUP_DIR=/opt/shiji/data/backups
+EXPORT_DIR=/opt/shiji/data/exports
+UPLOAD_DIR=/opt/shiji/public/uploads
+TRUST_PROXY=1
+APP_WORKERS=32
+
+# Credentials are server-only. Leave empty for local demo.
+WECHAT_APP_ID=
+WECHAT_APP_SECRET=
+# Enable only after template/consent and real-platform delivery are tested.
+WECHAT_SEND_ENABLED=0
+PRIVACY_OPERATOR=
+PRIVACY_CONTACT=
+
+# Optional platform risk checks at login (deny on unknown/error when enabled).
+WECHAT_RISK_ENABLED=0
+WECHAT_MAX_RISK_RANK=2
+# Optional Tencent Cloud SMS, one authorized recipient per reminder.
+SMS_SEND_ENABLED=0
+TENCENT_SECRET_ID=
+TENCENT_SECRET_KEY=
+TENCENT_SESSION_TOKEN=
+SMS_APP_ID=
+SMS_TEMPLATE_ID=
+SMS_SIGN_NAME=
+SMS_REGION=ap-guangzhou
+SMS_TEMPLATE_FIELDS=title,starts
+# Optional generic HTTPS alert receiver. No customer identifiers in the payload.
+ALERT_WEBHOOK_ENABLED=0
+ALERT_WEBHOOK_URL=
+ALERT_WEBHOOK_TOKEN=

@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/verify/index",
+    "pages/member/index",
+    "pages/mall/index",
+    "pages/account/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "拾集会员小站",
+    "navigationBarBackgroundColor": "#f1f8ff",
+    "navigationBarTextStyle": "black"
+  }
+}

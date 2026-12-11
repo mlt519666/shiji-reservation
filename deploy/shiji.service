@@ -1,0 +1,26 @@
+[Unit]
+Description=Shiji reservation service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shiji
+Group=shiji
+WorkingDirectory=/opt/shiji
+EnvironmentFile=/etc/shiji.env
+ExecStart=/opt/shiji/.venv/bin/python /opt/shiji/server.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/shiji/data /opt/shiji/public/uploads
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+{
+  "sdk": "go1.27.5",
+  "sdkArchiveSha256": "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847",
+  "listenerPatch": {
+    "file": "src/net/sock_windows.go",
+    "old": "return syscall.SOMAXCONN",
+    "new": "return -4096 // SOMAXCONN_HINT(4096), local shiji ingress build only"
+  },
+  "backlogHint": 4096,
+  "sourceSha256": "ac756621356ed1ff485c05fb37427fb0ac8c13ff2d2aba90f3fe4601d47f4aa9",
+  "executableSha256": "5ca33d7205e80a20cd0395e966b47f7f8f1d1e8cfcb20b58efc1180f0243f301",
+  "sources": {
+    "main.go": "ac756621356ed1ff485c05fb37427fb0ac8c13ff2d2aba90f3fe4601d47f4aa9",
+    "cache.go": "3f8aba5e7b240702f5162a3ab80847d7eec4bc513ddd684699584359bf5515db"
+  }
+}

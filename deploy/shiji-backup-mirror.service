@@ -1,0 +1,12 @@
+[Unit]
+Description=Mirror complete Shiji backups to mounted storage
+ConditionPathIsMountPoint=/mnt/shiji-backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=shiji
+Group=shiji
+ExecStart=/usr/bin/rsync -a --checksum --delay-updates --exclude=*.pending /opt/shiji/data/backups/ /mnt/shiji-backup/backups/
+TimeoutStartSec=300
+NoNewPrivileges=true
