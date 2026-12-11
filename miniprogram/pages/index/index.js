@@ -79,6 +79,7 @@ Page({
     if(this.data.authMode==='wechat'&&!this.data.code)return this.openAccount();
     wx.navigateTo({url: '/pages/member/index' + (this.data.code ? '?code=' + encodeURIComponent(this.data.code) : '')});
   },
+  openMall() {wx.navigateTo({url:'/pages/mall/index?code='+encodeURIComponent(this.data.code||'')});},
   reserve() {
     const session = this.session();
     if (!session || this.data.booking) return;

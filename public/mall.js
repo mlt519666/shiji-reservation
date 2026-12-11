@@ -35,7 +35,7 @@ async function showRewardTicket(order){
   async function update(){try{const result=await mallApi('mall-ticket?'+new URLSearchParams({code:mallCode,order}));if(!$('rewardDialog').open||$('rewardCode').textContent!==order)return;if(result.status!=='pending'){$('rewardQr').removeAttribute('src');$('rewardTicketStatus').textContent=result.status==='fulfilled'?'已领取':'已取消';clearInterval(mallTimer);return;}$('rewardQr').src=result.image;$('rewardTicketStatus').textContent='每15秒刷新，请在兑换门店出示';}catch(error){$('rewardQr').removeAttribute('src');$('rewardTicketStatus').textContent=error.message;}}
   await update();if($('rewardDialog').open&&$('rewardCode').textContent===order)mallTimer=setInterval(update,15000);
 }
-$('openMall').onclick=()=>{mallPage=1;$('mallMessage').textContent='';$('mallDialog').showModal();loadMall();};
+$('openMall').onclick=$('tabMall').onclick=()=>{mallPage=1;$('mallMessage').textContent='';$('mallDialog').showModal();loadMall();};
 $('closeMall').onclick=()=>{$('mallDialog').close();if(memberDialog.open)loadMember();};
 $('mallPrev').onclick=()=>{mallPage--;loadMall();};$('mallNext').onclick=()=>{mallPage++;loadMall();};
 $('closeReward').onclick=()=>$('rewardDialog').close();$('rewardDialog').addEventListener('close',()=>{clearInterval(mallTimer);loadMall();});
