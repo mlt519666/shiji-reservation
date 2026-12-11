@@ -291,6 +291,38 @@ class Flows(unittest.TestCase):
             if action=='start':self.assertEqual(state['ends'],0)
         self.assertEqual(self.request('session/action',{'session':sid,'action':'end','reason':''})[0],400)
 
+    def test_static_assets_without_registry(self):
+        from unittest.mock import patch
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with patch('mimetypes.guess_type',side_effect=PermissionError('registry denied')):
+            for path,content_type in [('/', 'text/html'),('/admin.js','text/javascript'),('/style.css','text/css')]:
+                with opener.open(self.base+path,timeout=10) as response:
+                    self.assertEqual(response.status,200)
+                    self.assertTrue(response.headers['Content-Type'].startswith(content_type))
+                    self.assertTrue(response.read())
+
+    def test_staff_rotation(self):
+        name='credential-rotation'
+        old=self.request('staff',{'name':name,'role':'verifier'})[1]['token']
+        payload={'name':name,'reason':'遗失凭证后交接'}
+        self.assertEqual(self.request('staff/rotate',payload,old)[0],403)
+        self.assertEqual(self.request('staff/rotate',{'name':name,'reason':''})[0],400)
+        response=self.request('staff/rotate',payload)
+        self.assertEqual(response[0],200)
+        new=response[1]['token'];self.assertNotEqual(old,new)
+        self.assertEqual(self.request('admin',token=old)[0],403)
+        self.assertEqual(self.request('admin',token=new)[1]['actor']['role'],'verifier')
+        self.request('staff/disable',{'name':name})
+        self.assertEqual(self.request('staff/rotate',payload)[0],409)
+        self.assertEqual(self.request('staff',{'name':name,'role':'readonly'})[0],409)
+        self.request('staff/update',{'name':name,'role':'readonly','enabled':True})
+        self.assertEqual(self.request('admin',token=new)[1]['actor']['role'],'readonly')
+        with server.connect() as db:
+            logs=' '.join(row[0] for row in db.execute("SELECT detail FROM logs WHERE action='/api/staff/rotate'"))
+            self.assertIn(payload['reason'],logs)
+            self.assertNotIn(old,logs);self.assertNotIn(new,logs)
+            self.assertEqual(db.execute('SELECT count(*) FROM staff WHERE name=?',(name,)).fetchone()[0],1)
+
     def test_full_flow(self):
         tokens={role:self.request('staff',{'name':role,'role':role})[1]['token'] for role in ['operator','verifier','readonly']}
         config={'title':'测试场次','location':'测试门店','starts':0,'capacity':10}

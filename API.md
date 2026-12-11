@@ -99,3 +99,6 @@
 - GET/POST /api/user-limit：仅super；配置limit=[次数,窗口秒数]，默认[5,10]；不同验证会员独立计数。
 - POST /api/block：增加kind=user/openid/phone，user为对应标识，remove解除；GET /api/blocked返回kind。
 - POST /api/undo：reason必填；核销CSV增加“撤销原因”列。
+
+- POST /api/staff/rotate：仅super；name及1–300字reason必填。仅重置唯一且启用的工作人员，返回一次新token；旧token立即失效，不改变角色。停用/重名409，不存在409；不重置启动环境中的超级管理员凭证。
+- 创建工作人员时姓名在启用与停用账号中均须唯一，已有账号应编辑、重新启用或重置凭证。

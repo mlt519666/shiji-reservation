@@ -146,3 +146,5 @@ CREATE INDEX redemption_user_created ON redemptions(user,created DESC);
 
 
 identity_blocks：kind/value复合主键、reason、created、actor，用于OpenID及规范化手机号限制；旧blocked继续保存会员标识限制。settings.userReserveLimit存储用户预约窗口；用户计数在内存中，重启清空，单实例部署。
+
+工作人员凭证重置在事务中替换staff.token_hash，不保存明文；保留姓名、角色与启用状态。审计只含姓名与重置原因，不记录新旧凭证。历史遗留重名记录拒绝重置，需先整理为唯一姓名。

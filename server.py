@@ -405,6 +405,15 @@ class AppServer:
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Avoid lazy Windows registry access in mimetypes on restricted desktops.
+    ASSET_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
+      '.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8',
+      '.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg',
+      '.webp':'image/webp','.ico':'image/x-icon','.woff2':'font/woff2','.woff':'font/woff',
+      '.txt':'text/plain; charset=utf-8'}
+    def guess_type(self,path):
+        return self.ASSET_TYPES.get(Path(path).suffix.lower(),'application/octet-stream')
+
     def __init__(self,*args,**kwargs): super().__init__(*args,directory='public',**kwargs)
     def translate_path(self,path):
         asset=urlsplit(path).path
@@ -919,13 +928,23 @@ class Handler(SimpleHTTPRequestHandler):
                         if actor['role']!='super': return self.reply({'error':'仅超级管理员可以管理账号'},403)
                         name = str(data['name']).strip(); role = data['role']
                         if not name or len(name)>80 or role not in ('operator','verifier','readonly'): raise ValueError()
-                        if db.execute('SELECT 1 FROM staff WHERE name=? AND enabled=1',(name,)).fetchone(): return self.reply({'error':'该姓名已有启用账号，请使用不同名称或先停用'},409)
+                        if db.execute('SELECT 1 FROM staff WHERE name=?',(name,)).fetchone(): return self.reply({'error':'该姓名已存在，请编辑原账号或重置凭证'},409)
                         token = secrets.token_urlsafe(32)
                         db.execute('INSERT INTO staff(token_hash,name,role) VALUES(?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),name,role))
                         result = {'ok':True,'token':token}
                     elif self.path=='/api/staff/disable':
                         if actor['role']!='super': return self.reply({'error':'权限不足'},403)
                         db.execute('UPDATE staff SET enabled=0 WHERE name=?',(str(data['name']),)); result={'ok':True}
+                    elif self.path=='/api/staff/rotate':
+                        if actor['role']!='super':return self.reply({'error':'仅超级管理员可以重置工作人员凭证'},403)
+                        name=str(data.get('name','')).strip();reason=str(data.get('reason','')).strip()
+                        if not name or not 1<=len(reason)<=300:raise points.PointsError('请填写唯一工作人员姓名及重置原因（1–300字）')
+                        matches=db.execute('SELECT * FROM staff WHERE name=?',(name,)).fetchall()
+                        if len(matches)!=1:raise points.PointsError('姓名不存在或对应多条记录，请先使用唯一姓名',409)
+                        if not matches[0]['enabled']:raise points.PointsError('请先启用该工作人员，再重置凭证',409)
+                        token=secrets.token_urlsafe(32)
+                        db.execute('UPDATE staff SET token_hash=? WHERE token_hash=?',(hashlib.sha256(token.encode()).hexdigest(),matches[0]['token_hash']))
+                        result={'ok':True,'token':token}
                     elif self.path=='/api/staff/update':
                         if actor['role']!='super':return self.reply({'error':'仅超级管理员可以管理账号'},403)
                         result=admin_controls.staff_update(db,data)
