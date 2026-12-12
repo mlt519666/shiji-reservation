@@ -3,7 +3,11 @@ const mineDialog = $('mineDialog');
 const productDialog = $('productDialog');
 let slide = 0;
 let rotationPaused = false;
+let swipe;
+let lastManualTurn = -Infinity;
+let suppressSwipeClick = false;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const hero = $('heroActivity');
 let currentSlide = null;
 const heroProducts = [];
 let mineRequest = 0;
@@ -27,9 +31,10 @@ function showActivity(panel, id) {
   if (booking) sync();
 }
 
-$('heroActivity').onclick = () => {
+hero.onclick = event => {
+  if (event.detail && suppressSwipeClick) return;
   if (currentSlide?.product) showProduct(currentSlide.product);
-  else showActivity('details', currentSlide?.activity.id);
+  else showActivity('details', currentSlide?.activity?.id);
 };
 $('openActivity').onclick = $('tabActivity').onclick = $('activityDetails').onclick = () => showActivity('details');
 $('openBooking').onclick = $('activityBooking').onclick = () => showActivity('booking');
@@ -59,7 +64,8 @@ function renderSlide(animate = false) {
   artwork.dataset.theme = String(slide % 4);
   artwork.classList.toggle('with-photo', Boolean(product || activity?.banner));
   productArt.hidden = !product;
-  productArt.className = 'shop-photo ' + (product?.art || '');
+  if (product) productArt.src = product.image;
+  else productArt.removeAttribute('src');
   banner.hidden = !activity?.banner;
   if (activity?.banner) {
     if (banner.getAttribute('src') !== activity.banner) banner.src = activity.banner;
@@ -69,22 +75,53 @@ function renderSlide(animate = false) {
   $('heroPlace').textContent = product ? yuan(product.cents) : (activity?.location || '免费预约，到店相见');
   $('heroCta').textContent = product ? '查看商品 ›' : '查看活动 ›';
   if (!animate) return;
-  const card = $('heroActivity');
-  card.classList.remove('is-rotating');
-  requestAnimationFrame(() => card.classList.add('is-rotating'));
+  hero.classList.remove('is-rotating');
+  requestAnimationFrame(() => hero.classList.add('is-rotating'));
 }
 $('heroBanner').onerror = () => {
   $('heroBanner').hidden = true;
   $('heroArtwork').classList.remove('with-photo');
 };
 document.addEventListener('sessions-ready', () => {slide = 0;renderSlide();});
-$('heroActivity').addEventListener('focus', () => {rotationPaused = true;});
-$('heroActivity').addEventListener('blur', () => {rotationPaused = false;});
-setInterval(() => {
+hero.addEventListener('focus', () => {rotationPaused = true;});
+hero.addEventListener('blur', () => {rotationPaused = false;});
+
+function turnHero(direction) {
   const count = slides().length;
-  if (motion.matches || document.hidden || rotationPaused || document.querySelector('dialog[open]') || count < 2) return;
-  slide = (slide + 1) % count;
+  if (count < 2) return;
+  slide = (slide + direction + count) % count;
+  hero.style.setProperty('--turn-angle', direction > 0 ? '-12deg' : '12deg');
   renderSlide(true);
+}
+
+hero.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  suppressSwipeClick = false;
+  swipe = {id: event.pointerId, x: event.clientX, y: event.clientY};
+  hero.setPointerCapture(event.pointerId);
+});
+hero.addEventListener('pointerup', event => {
+  if (swipe?.id !== event.pointerId) return;
+  const dx = event.clientX - swipe.x;
+  const dy = event.clientY - swipe.y;
+  swipe = undefined;
+  if (Math.abs(dx) < 36 || Math.abs(dx) <= Math.abs(dy) * 1.35) return;
+  lastManualTurn = performance.now();
+  suppressSwipeClick = true;
+  turnHero(dx < 0 ? 1 : -1);
+});
+hero.addEventListener('lostpointercapture', event => {
+  if (swipe?.id === event.pointerId) swipe = undefined;
+});
+hero.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  turnHero(event.key === 'ArrowRight' ? 1 : -1);
+});
+setInterval(() => {
+  if (motion.matches || document.hidden || rotationPaused || swipe ||
+      performance.now() - lastManualTurn < 5000 || document.querySelector('dialog[open]')) return;
+  turnHero(1);
 }, 5000);
 
 function shopKey() {
@@ -111,10 +148,13 @@ async function shopApi(path, data) {
 
 const yuan = cents => '¥' + (cents / 100).toFixed(2);
 const shopProducts = new Map();
-function photo(product) {
-  const image = element('span', undefined, 'shop-photo ' + product.art);
-  image.setAttribute('role','img');
-  image.setAttribute('aria-label',product.title + '示意图');
+function photo(product, loading = 'lazy') {
+  const image = element('img', undefined, 'shop-photo');
+  image.alt = product.title + '示意图';
+  image.loading = loading;
+  image.decoding = 'async';
+  image.draggable = false;
+  image.src = product.image;
   return image;
 }
 
@@ -153,7 +193,7 @@ async function loadCatalog() {
       catalogGrid.append(group);
     }
     if (catalogPage === 1 && items.length) {
-      heroProducts.push(...items.slice(0,4));
+      heroProducts.push(...items.filter(product => product.featured));
       renderSlide();
     }
     catalogPage++;
@@ -183,7 +223,7 @@ function showProduct(product, order = null) {
   const content = $('productContent');
   activeProduct = product;
   $('productHeading').textContent = product.title;
-  const image = photo(product);
+  const image = photo(product, 'eager');
   image.classList.add('product-photo');
   const status = element('p', '', 'shop-status');
   status.setAttribute('role','status');

@@ -4,6 +4,7 @@ import re
 import secrets
 
 from points import PointsError
+from shop_catalog import NEW_PRODUCTS
 
 PRODUCTS = {
     "bunny": ("云兔毛绒挂件", "柔软短绒，带金属挂环。抽取一种配色。", 3900, ("晴空蓝", "月光白", "雾紫")),
@@ -36,6 +37,16 @@ for index, (series, variants) in enumerate(SERIES):
         PRODUCTS[key] = (f"{series}系列 · {title}", description, cents, variants)
         ART[key] = art
 
+for key, title, description, cents in NEW_PRODUCTS:
+    PRODUCTS[key] = (title, description, cents, ("图示款", "浅色款", "特别配色款"))
+    ART[key] = key
+
+# Feature different product types on the opening page. Retain old IDs for existing orders.
+FEATURED = ("bunny", "moon-charm", "seal-figure", "cloud-tote")
+CATALOG_KEYS = tuple(key for key, _ in BASE_PRODUCTS) + FEATURED[1:] + tuple(
+    key for key, *_ in NEW_PRODUCTS if key not in FEATURED
+)
+
 
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS demo_shop_orders(
@@ -51,11 +62,12 @@ def product_detail(key):
     if key not in PRODUCTS:
         raise PointsError("商品不存在", 404)
     title, description, cents, variants = PRODUCTS[key]
-    return dict(id=key, title=title, description=description, cents=cents, variants=variants, art=ART[key])
+    return dict(id=key, title=title, description=description, cents=cents, variants=variants,
+                image=f"/shop-art/{ART[key]}.webp", featured=key in FEATURED)
 
 
 def catalog(page=None):
-    keys = tuple(PRODUCTS)
+    keys = CATALOG_KEYS
     if page is None:
         return [product_detail(key) for key in keys]
     size = 8

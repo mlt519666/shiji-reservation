@@ -34,7 +34,7 @@
 .showcase .hero-activity{
   position:relative;isolation:isolate;display:flex;align-items:flex-end;width:100%;
   min-height:clamp(295px,76vw,395px);padding:21px;text-align:left;
-  overflow:hidden;border-radius:23px;background:#cee9ff;color:white;
+  overflow:hidden;border-radius:23px;background:#cee9ff;color:white;touch-action:pan-y pinch-zoom;user-select:none;
 }
 .showcase .hero-activity:focus-visible{outline:3px solid #3565e4;outline-offset:3px}
 .hero-artwork,.hero-artwork img,.hero-artwork .shop-photo{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
@@ -54,7 +54,7 @@
 .hero-title{font-size:clamp(24px,7vw,34px);line-height:1.12;font-weight:950;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .hero-copy small{font-size:13px;color:#e7f5ff}
 .hero-activity.is-rotating{animation:activity-turn .55s ease both}
-@keyframes activity-turn{from{opacity:.65;transform:rotateY(-12deg) scale(.97)}to{opacity:1;transform:none}}
+@keyframes activity-turn{from{opacity:.65;transform:rotateY(var(--turn-angle,-12deg)) scale(.97)}to{opacity:1;transform:none}}
 
 .app-bar .brand{display:grid;transform:skew(-8deg);color:#2264c8}
 .brand-word{font-family:Pixel,"Microsoft YaHei",sans-serif;font-size:34px;line-height:1.06;letter-spacing:2px;
@@ -77,8 +77,7 @@
 #shopTitle{scroll-margin-top:12px}
 .shop-section{margin:22px 0}.shop-grid{margin-top:12px}
 .shop-item{min-width:0;display:grid;gap:6px;align-content:start;text-align:left;padding:8px;background:#fff;border:1px solid #c8dff3;border-radius:17px;box-shadow:0 3px 0 #d7e7f7;color:#234e75}
-.shop-photo{display:block;width:100%;aspect-ratio:1;background-image:url(/shop-products.png);background-size:200% 200%;border-radius:11px}
-.shop-photo.star{background-position:right top}.shop-photo.stickers{background-position:left bottom}.shop-photo.figure{background-position:right bottom}
+.shop-photo{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#e1eefc;border-radius:11px}
 .shop-item small{font-size:11px;color:#466884;line-height:1.5}.shop-price{color:#155d9b;font-weight:750}
 .product-photo{max-width:270px;margin:auto}.shop-status{font-size:13px;color:#365f83;overflow-wrap:anywhere}
 .activity-entries,.mine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -88,3 +87,46 @@
 .mine-entry p{margin:4px 0;font-size:12px}.tab-bar button{min-height:44px}
 
 .member-content #mineSettings input{width:100%}
+
+.app-shell{
+  background:radial-gradient(ellipse at 2% 220px,#c4dbf6a6,transparent 410px),
+    radial-gradient(ellipse at 100% 460px,#d2e0f8a6,transparent 560px),
+    linear-gradient(122deg,#e9f5ff,#fbfdff 28%,#e4eef9 54%,#f4f9ff 74%);
+}
+.app-bar{background:linear-gradient(128deg,#f4faff,#fcfeff 60%,#deedfb)}
+.hero-title,#shopTitle,.shop-item strong,.shop-price,#productHeading,.hero-kind,.hero-cta{
+  font-family:Pixel,"Microsoft YaHei",sans-serif;
+}
+.hero-title{font-size:clamp(25px,7.8vw,35px);text-shadow:1px 2px #275586,2px 4px #0c274f}
+#shopTitle{font-size:22px;color:#194c8b;text-shadow:1px 2px #c0dbfc}
+.shop-item strong{font-size:clamp(13px,4.2vw,17px);line-height:1.23}
+.shop-price{font-size:17px}
+.shop-section .section-heading span{color:#4d7197}
+.quick-actions button{
+  --tint:#c9e8ff;--rim:#83addb;--shadow:#4075b5;--ink:#1d5294;
+  position:relative;gap:9px;min-height:95px;padding:11px 4px 9px;
+  background:radial-gradient(ellipse at 83% 5%,var(--tint),transparent 62%),
+    linear-gradient(145deg,#fff 25%,#f1f8ff 75%,#e6effb);
+  box-shadow:inset 0 1px 0 #fff,0 3px 0 #bfd2e9,0 6px 14px #527db018;
+}
+.quick-actions #openMall{--tint:#e1d8ff;--rim:#b0a0e6;--shadow:#6a59a4;--ink:#58409b}
+.quick-actions #openReminders{--tint:#c5f0f3;--rim:#80bfc9;--shadow:#468998;--ink:#185f72}
+.quick-actions .quick-icon{
+  position:relative;isolation:isolate;width:43px;height:39px;border-radius:13px;overflow:hidden;
+  border:1px solid var(--rim);color:var(--ink);text-shadow:0 1px #fff;font-weight:900;
+  background:linear-gradient(150deg,#fff 4%,#f8fcff 24%,var(--tint) 47%,#fff 52%,var(--rim) 91%);
+  box-shadow:inset 0 1px 1px #fff,0 3px 0 var(--shadow),0 5px 7px #29497038;
+}
+.quick-actions .quick-icon::after{
+  content:"";position:absolute;inset:-40% auto -40% -65%;width:40%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,#fff9,transparent);transform:skewX(-25deg);
+}
+.quick-actions .qr-symbol i{border-color:var(--ink);box-shadow:0 1px #fff}
+.quick-actions .qr-symbol b{background:var(--ink);box-shadow:0 1px #fff}
+.quick-actions button:active .quick-icon{translate:0 2px;box-shadow:inset 0 1px 1px #fff,0 1px 0 var(--shadow)}
+@media(prefers-reduced-motion:no-preference){
+  .quick-actions .quick-icon::after{animation:quick-sheen 5.5s ease-in-out infinite}
+  #openMall .quick-icon::after{animation-delay:.35s}
+  #openReminders .quick-icon::after{animation-delay:.7s}
+  @keyframes quick-sheen{0%,68%{left:-65%}88%,100%{left:130%}}
+}
