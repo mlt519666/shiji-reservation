@@ -4,7 +4,8 @@ const productDialog = $('productDialog');
 let slide = 0;
 let rotationPaused = false;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-let autoplayPaused = motion.matches;
+let currentSlide = null;
+const heroProducts = [];
 let mineRequest = 0;
 let productBusy = false;
 let activeProduct = null;
@@ -26,42 +27,65 @@ function showActivity(panel, id) {
   if (booking) sync();
 }
 
-$('heroActivity').onclick = () => showActivity('details', availableSessions[slide]?.id);
+$('heroActivity').onclick = () => {
+  if (currentSlide?.product) showProduct(currentSlide.product);
+  else showActivity('details', currentSlide?.activity.id);
+};
 $('openActivity').onclick = $('tabActivity').onclick = $('activityDetails').onclick = () => showActivity('details');
 $('openBooking').onclick = $('activityBooking').onclick = () => showActivity('booking');
 $('closeActivity').onclick = () => activityDialog.close();
 $('activityReminder').onclick = () => $('openReminders').click();
 
+function slides() {
+  const results = [];
+  let productIndex = 0;
+  availableSessions.forEach((activity, i) => {
+    results.push({activity});
+    if (i % 2 === 0 && heroProducts[productIndex]) {
+      results.push({product:heroProducts[productIndex++]});
+    }
+  });
+  return results.concat(heroProducts.slice(productIndex).map(product => ({product})));
+}
+
 function renderSlide(animate = false) {
-  const item = availableSessions[slide];
-  $('heroTitle').textContent = item?.title || '查看活动';
-  $('heroPlace').textContent = item?.location || '';
-  const count = availableSessions.length;
-  $('heroPosition').textContent = count ? (slide + 1) + ' / ' + count : '';
-  for (const id of ['previousHero','nextHero','pauseHero']) $(id).disabled = count < 2;
-  $('pauseHero').textContent = autoplayPaused ? '继续轮播' : '暂停轮播';
-  $('pauseHero').setAttribute('aria-pressed', String(autoplayPaused));
+  const items = slides();
+  currentSlide = items[slide] || null;
+  const product = currentSlide?.product;
+  const activity = currentSlide?.activity;
+  const banner = $('heroBanner');
+  const artwork = $('heroArtwork');
+  const productArt = $('heroProductArt');
+  artwork.dataset.theme = String(slide % 4);
+  artwork.classList.toggle('with-photo', Boolean(product || activity?.banner));
+  productArt.hidden = !product;
+  productArt.className = 'shop-photo ' + (product?.art || '');
+  banner.hidden = !activity?.banner;
+  if (activity?.banner) {
+    if (banner.getAttribute('src') !== activity.banner) banner.src = activity.banner;
+  } else banner.removeAttribute('src');
+  $('heroKind').textContent = product ? '门店精选' : '门店快闪';
+  $('heroTitle').textContent = product?.title || activity?.title || '把小小快乐装进口袋';
+  $('heroPlace').textContent = product ? yuan(product.cents) : (activity?.location || '免费预约，到店相见');
+  $('heroCta').textContent = product ? '查看商品 ›' : '查看活动 ›';
   if (!animate) return;
   const card = $('heroActivity');
   card.classList.remove('is-rotating');
   requestAnimationFrame(() => card.classList.add('is-rotating'));
 }
+$('heroBanner').onerror = () => {
+  $('heroBanner').hidden = true;
+  $('heroArtwork').classList.remove('with-photo');
+};
 document.addEventListener('sessions-ready', () => {slide = 0;renderSlide();});
 $('heroActivity').addEventListener('focus', () => {rotationPaused = true;});
 $('heroActivity').addEventListener('blur', () => {rotationPaused = false;});
-function advanceSlide(step) {
-  if (availableSessions.length < 2) return;
-  slide = (slide + step + availableSessions.length) % availableSessions.length;
-  renderSlide(true);
-}
-$('previousHero').onclick = () => advanceSlide(-1);
-$('nextHero').onclick = () => advanceSlide(1);
-$('pauseHero').onclick = () => {autoplayPaused = !autoplayPaused;renderSlide();};
 setInterval(() => {
-  if (autoplayPaused || document.hidden || rotationPaused || document.querySelector('dialog[open]')) return;
-  advanceSlide(1);
-}, 5500);
-renderSlide();
+  const count = slides().length;
+  if (motion.matches || document.hidden || rotationPaused || document.querySelector('dialog[open]') || count < 2) return;
+  slide = (slide + 1) % count;
+  renderSlide(true);
+}, 5000);
 
 function shopKey() {
   let key = localStorage.getItem('demo-shop-key');
@@ -73,13 +97,13 @@ function shopKey() {
 }
 
 async function shopApi(path, data) {
-  const headers = path === 'catalog' ? {} : {'X-Demo-Shop-Key': shopKey()};
+  const headers = path.startsWith('catalog') ? {} : {'X-Demo-Shop-Key': shopKey()};
   if (data) headers['Content-Type'] = 'application/json';
   const result = await fetch('/api/demo-shop/' + path, {
     method: data ? 'POST' : 'GET', headers,
     body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(5000)
   });
-  if (result.status === 404 && path === 'catalog') return [];
+  if (result.status === 404 && path.startsWith('catalog?page=')) return {items:[],total:0};
   const payload = await result.json();
   if (!result.ok) throw Error(payload.error || '请稍后重试');
   return payload;
@@ -88,30 +112,72 @@ async function shopApi(path, data) {
 const yuan = cents => '¥' + (cents / 100).toFixed(2);
 const shopProducts = new Map();
 function photo(product) {
-  const image = element('span', undefined, 'shop-photo ' + product.id);
+  const image = element('span', undefined, 'shop-photo ' + product.art);
   image.setAttribute('role','img');
   image.setAttribute('aria-label',product.title + '示意图');
   return image;
 }
 
+let catalogPage = 1;
+let catalogLoading = false;
+let catalogFinished = false;
+let catalogFailed = false;
+const catalogObserver = new IntersectionObserver(entries => {
+  if (!catalogFailed && entries.some(entry => entry.isIntersecting)) loadCatalog();
+}, {rootMargin:'0px 0px 80px'});
+const catalogGrid = $('shopCatalog');
+const catalogMarker = $('shopSentinel');
+
+function productCard(product) {
+  shopProducts.set(product.id, product);
+  const button = element('button', undefined, 'shop-item');
+  button.append(photo(product), element('strong', product.title),
+    element('small', product.description), element('span', yuan(product.cents), 'shop-price'));
+  button.onclick = () => showProduct(product);
+  return button;
+}
+
 async function loadCatalog() {
-  const grid = $('shopCatalog');
+  if (catalogLoading || catalogFinished) return;
+  catalogLoading = true;
+  catalogFailed = false;
+  catalogObserver.unobserve(catalogMarker);
+  $('shopRetry').hidden = true;
+  catalogGrid.setAttribute('aria-busy','true');
+  $('shopCatalogMessage').textContent = '商品加载中…';
   try {
-    for (const product of await shopApi('catalog')) {
-      shopProducts.set(product.id, product);
-      const button = element('button', undefined, 'shop-item');
-      button.append(photo(product), element('strong', product.title),
-        element('small', product.description), element('span', yuan(product.cents), 'shop-price'));
-      button.onclick = () => showProduct(product);
-      grid.append(button);
+    const {items, total} = await shopApi('catalog?page=' + catalogPage);
+    for (let i = 0; i < items.length; i += 4) {
+      const group = element('div',undefined,'shop-group');
+      group.append(...items.slice(i,i + 4).map(productCard));
+      catalogGrid.append(group);
     }
-    $('shopCatalogMessage').textContent = shopProducts.size ? '' : '门店商品暂未开放';
+    if (catalogPage === 1 && items.length) {
+      heroProducts.push(...items.slice(0,4));
+      renderSlide();
+    }
+    catalogPage++;
+    catalogFinished = shopProducts.size >= total || items.length === 0;
+    $('shopCatalogMessage').textContent = !total ? '门店商品暂未开放' : catalogFinished ? '啊噢~已经没有啰~' : '';
+    $('shopBack').hidden = !total || !catalogFinished;
   } catch (error) {
-    $('shopCatalogMessage').textContent = error.message;
+    catalogFailed = true;
+    $('shopCatalogMessage').textContent = error.message || '商品加载失败';
+    $('shopRetry').hidden = false;
   } finally {
-    grid.setAttribute('aria-busy','false');
+    catalogLoading = false;
+    catalogGrid.setAttribute('aria-busy','false');
+    if (!catalogFailed && !catalogFinished) catalogObserver.observe(catalogMarker);
   }
 }
+$('shopRetry').onclick = loadCatalog;
+$('shopBack').onclick = () => {
+  const first = catalogGrid.querySelector('button');
+  if (!first) return;
+  first.focus({preventScroll:true});
+  $('shopTitle').scrollIntoView({block:'start',behavior:motion.matches ? 'instant' : 'smooth'});
+};
+renderSlide();
 
 function showProduct(product, order = null) {
   const content = $('productContent');
@@ -224,10 +290,17 @@ async function loadMine(section) {
     const [demoOrders, redeemed] = await Promise.allSettled([checkout, redemption]);
     if (request !== mineRequest || identity !== $('user').value.trim() || !mineDialog.open) return;
     for (const order of demoOrders.value || []) {
-      const product = shopProducts.get(order.product);
       const status = order.variant ? '已抽取 · ' + order.variant : order.paid_at ? '待抽取' : '待模拟支付';
       content.append(mineRow(order.title, '演示订单 · ' + yuan(order.cents) + ' · ' + status,
-        '查看订单', product && (() => showProduct(product, order))));
+        '查看订单', async () => {
+          try {
+            const product = shopProducts.get(order.product) ||
+              await shopApi('catalog?product=' + encodeURIComponent(order.product));
+            showProduct(product, order);
+          } catch (error) {
+            content.append(element('p',error.message));
+          }
+        }));
     }
     for (const order of redeemed.value?.orders || []) {
       if (section === 'coupons' && (order.kind !== 'voucher' || order.status !== 'fulfilled')) continue;

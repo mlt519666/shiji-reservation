@@ -13,6 +13,30 @@ PRODUCTS = {
 }
 
 
+# The initial four IDs remain valid for existing orders.
+ART = {key: key for key in PRODUCTS}
+SERIES = (
+    ("海盐", ("浪花蓝", "贝壳白", "海风绿")),
+    ("莓果", ("草莓粉", "蓝莓紫", "奶霜白")),
+    ("极光", ("冰川蓝", "极光绿", "星雾紫")),
+    ("月光", ("银月白", "深夜蓝", "暮光紫")),
+    ("薄荷", ("薄荷绿", "清水蓝", "雪白")),
+    ("晴天", ("晴空蓝", "日光黄", "云朵白")),
+    ("暮色", ("暮霞粉", "夜幕紫", "靛蓝")),
+    ("奶油", ("奶油黄", "燕麦白", "海盐蓝")),
+    ("泡泡", ("泡泡蓝", "透明白", "苏打粉")),
+    ("雪花", ("冰晶白", "霜蓝", "雪紫")),
+    ("桃汽水", ("蜜桃粉", "柠檬黄", "浅蓝")),
+    ("银河", ("星海蓝", "银星白", "极夜紫")),
+)
+BASE_PRODUCTS = tuple(PRODUCTS.items())
+for index, (series, variants) in enumerate(SERIES):
+    for art, (title, description, cents, _) in BASE_PRODUCTS[:2 if index == len(SERIES) - 1 else 4]:
+        key = f"{art}-{index + 1:02}"
+        PRODUCTS[key] = (f"{series}系列 · {title}", description, cents, variants)
+        ART[key] = art
+
+
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS demo_shop_orders(
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, request_id TEXT NOT NULL,
@@ -23,9 +47,21 @@ def initialize(db):
     db.execute("CREATE INDEX IF NOT EXISTS demo_shop_owner ON demo_shop_orders(owner,created DESC)")
 
 
-def catalog():
-    return [dict(id=key, title=title, description=description, cents=cents, variants=variants)
-            for key, (title, description, cents, variants) in PRODUCTS.items()]
+def product_detail(key):
+    if key not in PRODUCTS:
+        raise PointsError("商品不存在", 404)
+    title, description, cents, variants = PRODUCTS[key]
+    return dict(id=key, title=title, description=description, cents=cents, variants=variants, art=ART[key])
+
+
+def catalog(page=None):
+    keys = tuple(PRODUCTS)
+    if page is None:
+        return [product_detail(key) for key in keys]
+    size = 8
+    start = (max(1, page) - 1) * size
+    return dict(items=[product_detail(key) for key in keys[start:start + size]],
+                total=len(keys), page=max(1, page), size=size)
 
 
 def owner_for(key):

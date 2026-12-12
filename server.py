@@ -515,7 +515,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'当前环境未开启演示商品'},404)
                 if url.path.endswith('/catalog'):
-                    return self.reply(shop_demo.catalog())
+                    product=query.get('product',[None])[0]
+                    page=query.get('page',[None])[0]
+                    if product is not None:
+                        return self.reply(shop_demo.product_detail(product))
+                    return self.reply(shop_demo.catalog(int(page) if page is not None else None))
                 owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
                 with connect() as db:
                     return self.reply(shop_demo.orders(db,owner))

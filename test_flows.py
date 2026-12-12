@@ -43,7 +43,12 @@ class Flows(unittest.TestCase):
             except urllib.error.HTTPError as error:
                 return error.code,json.load(error)
 
-        self.assertEqual(len(shop('catalog')[1]),4)
+        catalog=shop('catalog')[1]
+        self.assertEqual(len({item['id'] for item in catalog}),50)
+        pages=[shop(f'catalog?page={i}')[1] for i in range(1,9)]
+        self.assertEqual([len(page['items']) for page in pages],[8,8,8,8,8,8,2,0])
+        self.assertEqual([item for page in pages for item in page['items']],catalog)
+        self.assertEqual(shop('catalog?product='+catalog[-1]['id'])[1],catalog[-1])
         args={'product':'bunny','requestId':'2b8c4804-2cb9-4807-b48b-5f295aee58b6','cents':1,'paid':True}
         status,order=shop('create',args)
         self.assertEqual(status,200)
