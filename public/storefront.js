@@ -146,7 +146,7 @@ function shopKey() {
 }
 
 async function shopApi(path, data) {
-  const headers = path.startsWith('catalog') ? {} : {'X-Demo-Shop-Key': shopKey()};
+  const headers = /^(catalog|feed)(?:\?|$)/.test(path) ? {} : {'X-Demo-Shop-Key': shopKey()};
   if (data) headers['Content-Type'] = 'application/json';
   const result = await fetch('/api/demo-shop/' + path, {
     method: data ? 'POST' : 'GET', headers,
@@ -177,6 +177,10 @@ function drawPrice(cents) {
 }
 
 const CART_KEY = 'shiji-cart';
+let organizingCart = false;
+let checkoutQuote = null;
+let cartBusy = false;
+const cartSelection = new Set();
 function cartItems() {
   try {
     return Object.values(JSON.parse(localStorage.getItem(CART_KEY) || '{}'));
@@ -190,13 +194,31 @@ function updateCart(product, added) {
   if (added) entries.set(product.id, {id:product.id, title:product.title, image:product.image, cents:product.cents});
   else entries.delete(product.id);
   localStorage.setItem(CART_KEY, JSON.stringify(Object.fromEntries(entries)));
+  checkoutQuote = null;
   renderCart();
+}
+
+function pendingShopRequest(id) {
+  const key = 'demo-shop-pending:' + id;
+  const request = localStorage.getItem(key) || crypto.randomUUID();
+  localStorage.setItem(key, request);
+  return request;
 }
 
 function renderCart() {
   const list = $('cartItems');
   const items = cartItems();
   $('cartCount').textContent = items.length ? ' · ' + items.length : '';
+  $('cartTools').hidden = !items.length;
+  $('cartSelection').hidden = !organizingCart || !items.length;
+  $('organizeCart').textContent = organizingCart ? '完成整理' : '一键整理';
+  $('organizeCart').setAttribute('aria-pressed', String(organizingCart));
+  $('checkoutAll').textContent = checkoutQuote ? '确认结算 · ' + yuan(checkoutQuote.reduce((sum,item) => sum + item.cents,0)) : '一键结算';
+  $('checkoutAll').disabled = cartBusy || organizingCart;
+  $('organizeCart').disabled = cartBusy;
+  for (const id of cartSelection) if (!items.some(item => item.id === id)) cartSelection.delete(id);
+  $('removeSelected').disabled = !cartSelection.size;
+  $('selectCart').textContent = cartSelection.size === items.length ? '取消全选' : '全选';
   list.replaceChildren();
   for (const item of items) {
     const row = element('article', undefined, 'cart-item');
@@ -206,6 +228,7 @@ function renderCart() {
     const remove = element('button', '移除', 'soft-button');
     pay.setAttribute('aria-label', '结算 ' + item.title);
     remove.setAttribute('aria-label', '移除 ' + item.title);
+    pay.disabled = remove.disabled = cartBusy;
     pay.onclick = async () => {
       pay.disabled = true;
       $('cartMessage').textContent = '';
@@ -220,7 +243,19 @@ function renderCart() {
     };
     remove.onclick = () => updateCart(item, false);
     info.append(element('strong', item.title), drawPrice(item.cents));
-    actions.append(pay, remove);
+    if (organizingCart) {
+      const choose = element('input');
+      choose.type = 'checkbox';
+      choose.checked = cartSelection.has(item.id);
+      choose.setAttribute('aria-label', '选择 ' + item.title);
+      choose.onchange = () => {
+        if (choose.checked) cartSelection.add(item.id);
+        else cartSelection.delete(item.id);
+        $('removeSelected').disabled = !cartSelection.size;
+        $('selectCart').textContent = cartSelection.size === items.length ? '取消全选' : '全选';
+      };
+      actions.append(choose);
+    } else actions.append(pay, remove);
     info.append(actions);
     row.append(photo(item), info);
     list.append(row);
@@ -228,13 +263,71 @@ function renderCart() {
   if (!items.length) list.textContent = '购物车还是空的。';
 }
 function openCart() {
+  checkoutQuote = null;
   renderCart();
   $('cartMessage').textContent = '';
   if (!cartDialog.open) cartDialog.showModal();
 }
 $('openCart').onclick = $('mineCart').onclick = openCart;
-$('closeCart').onclick = () => cartDialog.close();
-window.addEventListener('storage', event => {if (event.key === CART_KEY) renderCart();});
+$('closeCart').onclick = () => {if (!cartBusy) cartDialog.close();};
+cartDialog.addEventListener('cancel', event => {if (cartBusy) event.preventDefault();});
+cartDialog.addEventListener('close', () => {organizingCart = false;cartSelection.clear();});
+$('organizeCart').onclick = () => {
+  organizingCart = !organizingCart;
+  checkoutQuote = null;
+  cartSelection.clear();
+  $('cartMessage').textContent = '';
+  renderCart();
+};
+$('selectCart').onclick = () => {
+  const items = cartItems();
+  if (cartSelection.size === items.length) cartSelection.clear();
+  else items.forEach(item => cartSelection.add(item.id));
+  renderCart();
+};
+$('removeSelected').onclick = () => {
+  const remaining = cartItems().filter(item => !cartSelection.has(item.id));
+  localStorage.setItem(CART_KEY, JSON.stringify(Object.fromEntries(remaining.map(item => [item.id,item]))));
+  $('cartMessage').textContent = '已移除所选商品。';
+  renderCart();
+};
+$('checkoutAll').onclick = async () => {
+  if (cartBusy || organizingCart) return;
+  if (!checkoutQuote) {
+    checkoutQuote = cartItems();
+    if (!checkoutQuote.length) {checkoutQuote = null;return;}
+    $('cartMessage').textContent = '本次结算 ' + checkoutQuote.length + ' 件。仅测试结算，不会扣款。';
+    renderCart();
+    return;
+  }
+  cartBusy = true;
+  $('closeCart').disabled = true;
+  renderCart();
+  try {
+    const items = checkoutQuote.map(item => ({product:item.id,cents:item.cents,requestId:pendingShopRequest(item.id)}));
+    await shopApi('checkout',{items});
+    const settled = new Set(items.map(item => item.product));
+    const left = cartItems().filter(item => !settled.has(item.id));
+    localStorage.setItem(CART_KEY, JSON.stringify(Object.fromEntries(left.map(item => [item.id,item]))));
+    items.forEach(item => localStorage.removeItem('demo-shop-pending:' + item.product));
+    checkoutQuote = null;
+    cartDialog.close();
+    if (!mineDialog.open) mineDialog.showModal();
+    loadMine('orders');
+  } catch (error) {
+    $('cartMessage').textContent = error.message;
+  } finally {
+    cartBusy = false;
+    $('closeCart').disabled = false;
+    renderCart();
+  }
+};
+window.addEventListener('storage', event => {
+  if (event.key === CART_KEY) {
+    if (!cartBusy) checkoutQuote = null;
+    renderCart();
+  }
+});
 renderCart();
 
 let catalogPage = 1;
@@ -314,6 +407,54 @@ function variantArtwork(variant, loading = 'lazy') {
   return art;
 }
 
+let feedTimer;
+function startDrawTicker(product, ticker) {
+  clearInterval(feedTimer);
+  let entries = [];
+  let index = 0;
+  let ticks = 0;
+  function display() {
+    const item = entries[index];
+    ticker.classList.toggle('rare-draw', Boolean(item?.hidden));
+    ticker.replaceChildren(item
+      ? element('span', item.alias + ' · ' + timestamp(item.time) + ' · 抽到' + item.name, 'draw-ticker-line')
+      : element('span', '暂无公开抽取记录'));
+  }
+  async function refresh() {
+    try {
+      entries = await shopApi('feed?product=' + encodeURIComponent(product.id));
+      index = 0;
+      display();
+    } catch {
+      if (!entries.length) ticker.textContent = '抽取播报暂不可用';
+    }
+  }
+  void refresh();
+  feedTimer = setInterval(() => {
+    if (document.hidden || document.querySelector('#revealDialog[open]')) return;
+    if (++ticks % 5 === 0) {void refresh();return;}
+    if (motion.matches || entries.length < 2) return;
+    index = (index + 1) % entries.length;
+    display();
+  }, 4000);
+}
+
+const revealDialog = $('revealDialog');
+$('closeReveal').onclick = () => revealDialog.close();
+async function showReveal(order, status) {
+  try {
+    const result = await shopApi('reveal?order=' + encodeURIComponent(order.id));
+    if (!productDialog.open || !status.isConnected) return;
+    const image = photo({image:result.image,title:result.name},'eager');
+    await image.decode();
+    if (!productDialog.open || !status.isConnected) return;
+    $('revealContent').replaceChildren(image, element('strong',result.name));
+    if (!revealDialog.open) revealDialog.showModal();
+  } catch {
+    status.textContent = '已抽中隐藏款，图片加载失败，可点「查看隐藏款」重试。';
+  }
+}
+
 function showProduct(product, order = null, checkout = false) {
   if (productBusy) return;
   const content = $('productContent');
@@ -342,14 +483,25 @@ function showProduct(product, order = null, checkout = false) {
   const action = element('button', '', 'primary');
   const add = element('button', '加入购物车', 'soft-button');
   const actions = element('div', undefined, 'purchase-actions');
-  const goCart = element('button', '查看购物车', 'soft-button');
+  const goCart = element('button', '查看购物车', 'cart-emblem product-cart-link');
   goCart.hidden = true;
   goCart.onclick = () => {productDialog.close();openCart();};
+  const reveal = element('button', '查看隐藏款', 'cart-emblem product-cart-link');
+  reveal.hidden = true;
+  reveal.onclick = () => showReveal(order,status);
+  const ticker = element('div', '正在加载抽取记录…', 'draw-ticker');
+  const feed = element('section', undefined, 'draw-feed');
+  feed.setAttribute('aria-label', '抽取播报');
+  feed.append(element('strong','抽取播报'), ticker);
+  const share = element('label', undefined, 'draw-share');
+  const consent = element('input');
+  consent.type = 'checkbox';
+  share.append(consent, element('span','匿名加入本商品的抽取播报'));
   const notice = element('p', '当前仅支持测试结算，不会扣款。', 'checkout-note');
   actions.append(action, add);
-  content.replaceChildren(art, element('p', product.description, 'product-description'), drawPrice(order?.cents ?? product.cents),
+  content.replaceChildren(feed, art, element('p', product.description, 'product-description'), drawPrice(order?.cents ?? product.cents),
     element('h3', '款式预览'), variants, element('p', '每抽获得 1 款，含隐藏款在内各款等概率。', 'draw-rules'),
-    notice, status, actions, goCart);
+    notice, status, share, actions, goCart, reveal);
   $('closeProduct').disabled = false;
   add.onclick = () => {
     try {
@@ -368,6 +520,8 @@ function showProduct(product, order = null, checkout = false) {
       !order?.paid_at ? '确认付款 · ' + yuan(order?.cents ?? product.cents) :
       !order.variant ? '抽取款式' : '已完成抽取';
     notice.hidden = (!checkout && !order) || Boolean(order?.paid_at);
+    share.hidden = !order?.paid_at || Boolean(order.variant);
+    reveal.hidden = order?.variant_index !== 2;
     if (order?.variant) {
       selectVariant(order.variant_index);
       status.textContent = '抽取结果：' + product.variants[order.variant_index].name;
@@ -395,17 +549,19 @@ function showProduct(product, order = null, checkout = false) {
     try {
       const draw = Boolean(order?.paid_at);
       if (!order) {
-        const requestId = localStorage.getItem(requestKey) || crypto.randomUUID();
-        localStorage.setItem(requestKey, requestId);
-        order = await shopApi('create',{product: product.id, requestId});
+        order = await shopApi('create',{product: product.id, requestId:pendingShopRequest(product.id)});
       }
-      if (draw) order = await shopApi('draw',{order: order.id});
+      if (draw) order = await shopApi('draw',{order: order.id, share:consent.checked});
       else {
         order = await shopApi('simulate-payment',{order: order.id});
         if (directCheckout) localStorage.removeItem(requestKey);
         if (cartItems().some(item => item.id === product.id)) updateCart(product, false);
       }
       render();
+      if (draw) {
+        startDrawTicker(product,ticker);
+        if (order.variant_index === 2) await showReveal(order,status);
+      }
     } catch (error) {
       render();
       status.textContent = error.message;
@@ -417,9 +573,11 @@ function showProduct(product, order = null, checkout = false) {
     }
   };
   if (!productDialog.open) productDialog.showModal();
+  startDrawTicker(product,ticker);
   productDialog.scrollTop = 0;
 }
 $('closeProduct').onclick = () => productDialog.close();
+productDialog.addEventListener('close', () => {if (!productDialog.open) clearInterval(feedTimer);});
 productDialog.addEventListener('cancel', event => {if (productBusy) event.preventDefault();});
 
 let mineSection = 'bookings';
@@ -452,6 +610,12 @@ async function loadMine(section) {
   const identity = $('user').value.trim();
   content.replaceChildren();
   $('mineIdentity').textContent = localStorage.getItem('display-nickname') || identity || '访客';
+  let id = localStorage.getItem('shiji-display-id');
+  if (!id) {
+    id = 'SJ-' + crypto.randomUUID().slice(0,8).toUpperCase();
+    localStorage.setItem('shiji-display-id', id);
+  }
+  $('mineId').textContent = id;
   $('mineSettings').hidden = section !== 'settings';
   mineDialog.querySelectorAll('[data-mine]').forEach(button =>
     button.setAttribute('aria-pressed',String(button.dataset.mine === section)));

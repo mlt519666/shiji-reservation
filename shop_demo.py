@@ -1,5 +1,7 @@
 """Local-only shop checkout and one result per verified demo payment."""
+import base64
 import hashlib
+from pathlib import Path
 import re
 import secrets
 
@@ -56,6 +58,11 @@ def initialize(db):
         UNIQUE(owner,request_id)
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS demo_shop_owner ON demo_shop_orders(owner,created DESC)")
+    db.execute("""CREATE TABLE IF NOT EXISTS demo_shop_draw_feed(
+        order_id TEXT PRIMARY KEY, product TEXT NOT NULL, alias TEXT NOT NULL,
+        drawn_at INTEGER NOT NULL, variant_index INTEGER NOT NULL
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS demo_shop_draw_recent ON demo_shop_draw_feed(product,drawn_at DESC)")
 
 
 def product_detail(key):
@@ -102,7 +109,47 @@ def orders(db, owner):
         "SELECT * FROM demo_shop_orders WHERE owner=? ORDER BY created DESC,id LIMIT 50", (owner,))]
 
 
+def draw_feed(db, product):
+    if product not in PRODUCTS:
+        raise PointsError("商品不存在", 404)
+    variants = product_detail(product)["variants"]
+    return [dict(alias=row["alias"], time=row["drawn_at"],
+                 name=variants[row["variant_index"]]["name"], hidden=row["variant_index"] == 2)
+            for row in db.execute("""SELECT alias,drawn_at,variant_index FROM demo_shop_draw_feed
+                WHERE product=? ORDER BY drawn_at DESC,order_id DESC LIMIT 8""", (product,))]
+
+
+def reveal(db, owner, order):
+    row = db.execute("SELECT product,variant FROM demo_shop_orders WHERE id=? AND owner=? AND paid_at IS NOT NULL",
+                     (order, owner)).fetchone()
+    if not row or row["variant"] != PRODUCTS[row["product"]][3][2]:
+        raise PointsError("没有可查看的隐藏款", 404)
+    artwork = Path(__file__).with_name("shop_reveals") / f'{ART[row["product"]]}.webp'
+    return {"name": "金辉隐藏款", "image": "data:image/webp;base64," + base64.b64encode(artwork.read_bytes()).decode("ascii")}
+
+
+def batch_checkout(db, owner, items, now):
+    if not isinstance(items, list) or not 1 <= len(items) <= len(CATALOG_KEYS):
+        raise PointsError("请选择要结算的商品")
+    seen = set()
+    paid = []
+    for entry in items:
+        if not isinstance(entry, dict):
+            raise PointsError("商品参数无效")
+        product = entry.get("product")
+        if not isinstance(product, str) or product not in CATALOG_KEYS or product in seen:
+            raise PointsError("购物车商品无效或重复")
+        seen.add(product)
+        order = act(db, owner, "create", entry, now)
+        if type(entry.get("cents")) is not int or entry["cents"] != order["cents"]:
+            raise PointsError("商品价格已更新，请重新核对", 409)
+        paid.append(act(db, owner, "simulate-payment", {"order": order["id"]}, now))
+    return paid
+
+
 def act(db, owner, action, data, now):
+    if action == "checkout":
+        return batch_checkout(db, owner, data.get("items"), now)
     if action == "create":
         product = data.get("product")
         request = data.get("requestId")
@@ -132,6 +179,11 @@ def act(db, owner, action, data, now):
         if row["paid_at"] is None:
             raise PointsError("订单尚未通过支付校验", 409)
         if row["variant"] is None:
+            variants = PRODUCTS[row["product"]][3]
+            result = secrets.choice(variants)
             db.execute("UPDATE demo_shop_orders SET variant=? WHERE id=? AND variant IS NULL",
-                       (secrets.choice(PRODUCTS[row["product"]][3]), order))
+                       (result, order))
+            if data.get("share") is True:
+                db.execute("INSERT INTO demo_shop_draw_feed VALUES(?,?,?,?,?)",
+                           (order, row["product"], "玩家 " + secrets.token_hex(3).upper(), now, variants.index(result)))
     return response(db.execute("SELECT * FROM demo_shop_orders WHERE id=?", (order,)).fetchone())

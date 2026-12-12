@@ -511,7 +511,7 @@ class Handler(SimpleHTTPRequestHandler):
                 with connect() as db:template=reminders.config(db)['templateId']
                 return self.reply({'authMode':'wechat' if customer_auth.required() or wechat.configured() else 'demo',
                     'wechatConfigured':wechat.configured(),'privacyVersion':customer_auth.PRIVACY_VERSION,'reminderTemplateId':template,'smsConfigured':sms.configured(),'riskEnabled':os.environ.get('WECHAT_RISK_ENABLED')=='1'})
-            if url.path in ('/api/demo-shop/catalog','/api/demo-shop/orders'):
+            if url.path in ('/api/demo-shop/catalog','/api/demo-shop/orders','/api/demo-shop/feed','/api/demo-shop/reveal'):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'门店商品暂未开放'},404)
                 if url.path.endswith('/catalog'):
@@ -520,8 +520,13 @@ class Handler(SimpleHTTPRequestHandler):
                     if product is not None:
                         return self.reply(shop_demo.product_detail(product))
                     return self.reply(shop_demo.catalog(int(page) if page is not None else None))
+                if url.path.endswith('/feed'):
+                    with connect() as db:
+                        return self.reply(shop_demo.draw_feed(db,query.get('product',[''])[0]))
                 owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
                 with connect() as db:
+                    if url.path.endswith('/reveal'):
+                        return self.reply(shop_demo.reveal(db,owner,query.get('order',[''])[0]))
                     return self.reply(shop_demo.orders(db,owner))
             if url.path=='/api/privacy':
                 return self.reply({'version':customer_auth.PRIVACY_VERSION,'operator':os.environ.get('PRIVACY_OPERATOR','经营主体待配置'),
@@ -716,7 +721,7 @@ class Handler(SimpleHTTPRequestHandler):
             if length>maximum: return self.reply({'error':'请求过大'},413)
             data = json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError()
-            if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw'):
+            if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw','/api/demo-shop/checkout'):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'门店商品暂未开放'},404)
                 owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))

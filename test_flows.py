@@ -83,6 +83,29 @@ class Flows(unittest.TestCase):
         self.assertIn(results[0][1]['variant_index'], (0, 1, 2))
         self.assertEqual(results[0][1],results[1][1])
         self.assertEqual(shop('orders')[1], [results[0][1]])
+        batch = [
+            {'product':'star','requestId':'5f2a97c1-a62d-43b8-ad5d-acb6c2331d16','cents':1900},
+            {'product':'figure','requestId':'2e9d81e7-83ca-4589-91ff-e8e9ae045dfb','cents':5900},
+        ]
+        self.assertEqual(shop('checkout',{'items':[batch[0],{**batch[1],'cents':1}]})[0],409)
+        self.assertEqual(len(shop('orders')[1]),1)
+        status, paid = shop('checkout',{'items':batch})
+        self.assertEqual(status,200)
+        self.assertTrue(all(order['paid_at'] for order in paid))
+        self.assertEqual(shop('checkout',{'items':batch})[1],paid)
+        order_id=paid[0]['id']
+        self.assertEqual(shop('reveal?order='+order_id)[0],404)
+        with patch('shop_demo.secrets.choice',side_effect=lambda variants:variants[2]):
+            status, drawn=shop('draw',{'order':order_id,'share':True})
+        self.assertEqual((status,drawn['variant_index']),(200,2))
+        self.assertTrue(shop('reveal?order='+order_id)[1]['image'].startswith('data:image/webp;base64,'))
+        self.assertEqual(shop('reveal?order='+order_id,key='b'*64)[0],404)
+        self.assertEqual(shop('draw',{'order':order_id,'share':True})[1],drawn)
+        feed=shop('feed?product=star')[1]
+        self.assertEqual(len(feed),1)
+        self.assertEqual(set(feed[0]),{'alias','time','name','hidden'})
+        self.assertEqual(feed[0]['name'],'隐藏款')
+        self.assertEqual(shop('feed?product=bunny')[1],[])
         with patch.dict(os.environ,{'APP_ENV':'production'}):
             self.assertEqual(shop('catalog')[0],404)
             self.assertEqual(shop('simulate-payment',request)[0],404)
