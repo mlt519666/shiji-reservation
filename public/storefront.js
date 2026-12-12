@@ -2,6 +2,12 @@ const activityDialog = $('activityDialog');
 const mineDialog = $('mineDialog');
 const productDialog = $('productDialog');
 const cartDialog = $('cartDialog');
+const startup = $('startup');
+let sessionsSettled = false;
+let catalogSettled = false;
+function finishStartup() {
+  if (sessionsSettled && catalogSettled) startup.classList.add('is-ready');
+}
 let slide = 0;
 let rotationPaused = false;
 let swipe;
@@ -83,7 +89,12 @@ $('heroBanner').onerror = () => {
   $('heroBanner').hidden = true;
   $('heroArtwork').classList.remove('with-photo');
 };
-document.addEventListener('sessions-ready', () => {slide = 0;renderSlide();});
+document.addEventListener('sessions-ready', () => {
+  slide = 0;
+  renderSlide();
+  sessionsSettled = true;
+  finishStartup();
+});
 hero.addEventListener('focus', () => {rotationPaused = true;});
 hero.addEventListener('blur', () => {rotationPaused = false;});
 
@@ -189,8 +200,9 @@ function renderCart() {
   list.replaceChildren();
   for (const item of items) {
     const row = element('article', undefined, 'cart-item');
-    const info = element('div');
-    const pay = element('button', '去结算', 'soft-button');
+    const info = element('div', undefined, 'cart-item-info');
+    const actions = element('div', undefined, 'cart-item-actions');
+    const pay = element('button', '去结算', 'soft-button cart-pay');
     const remove = element('button', '移除', 'soft-button');
     pay.setAttribute('aria-label', '结算 ' + item.title);
     remove.setAttribute('aria-label', '移除 ' + item.title);
@@ -207,7 +219,9 @@ function renderCart() {
       }
     };
     remove.onclick = () => updateCart(item, false);
-    info.append(element('strong', item.title), drawPrice(item.cents), pay, remove);
+    info.append(element('strong', item.title), drawPrice(item.cents));
+    actions.append(pay, remove);
+    info.append(actions);
     row.append(photo(item), info);
     list.append(row);
   }
@@ -272,6 +286,8 @@ async function loadCatalog() {
     $('shopCatalogMessage').textContent = error.message || '商品加载失败';
     $('shopRetry').hidden = false;
   } finally {
+    catalogSettled = true;
+    finishStartup();
     catalogLoading = false;
     catalogGrid.setAttribute('aria-busy','false');
     if (!catalogFailed && !catalogFinished) catalogObserver.observe(catalogMarker);
@@ -331,8 +347,8 @@ function showProduct(product, order = null, checkout = false) {
   goCart.onclick = () => {productDialog.close();openCart();};
   const notice = element('p', '当前仅支持测试结算，不会扣款。', 'checkout-note');
   actions.append(action, add);
-  content.replaceChildren(art, element('p', product.description), drawPrice(order?.cents ?? product.cents),
-    element('h3', '款式预览'), variants, element('p', '每抽获得 1 款，含隐藏款在内各款等概率。'),
+  content.replaceChildren(art, element('p', product.description, 'product-description'), drawPrice(order?.cents ?? product.cents),
+    element('h3', '款式预览'), variants, element('p', '每抽获得 1 款，含隐藏款在内各款等概率。', 'draw-rules'),
     notice, status, actions, goCart);
   $('closeProduct').disabled = false;
   add.onclick = () => {
@@ -341,6 +357,7 @@ function showProduct(product, order = null, checkout = false) {
       if (!alreadyAdded) updateCart(product, true);
       status.textContent = alreadyAdded ? '这件商品已在购物车。' : '已加入购物车，可以稍后结算。';
       goCart.hidden = false;
+      goCart.scrollIntoView({block:'nearest'});
     } catch {
       status.textContent = '购物车保存失败，请检查浏览器存储设置。';
     }
@@ -369,6 +386,7 @@ function showProduct(product, order = null, checkout = false) {
       goCart.hidden = true;
       status.textContent = '';
       render();
+      action.scrollIntoView({block:'nearest'});
       return;
     }
     productBusy = true;
@@ -399,6 +417,7 @@ function showProduct(product, order = null, checkout = false) {
     }
   };
   if (!productDialog.open) productDialog.showModal();
+  productDialog.scrollTop = 0;
 }
 $('closeProduct').onclick = () => productDialog.close();
 productDialog.addEventListener('cancel', event => {if (productBusy) event.preventDefault();});
