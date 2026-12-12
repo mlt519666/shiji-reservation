@@ -194,9 +194,9 @@ def create_backup(prefix='backup'):
 
 
 
-BOOKING_WHERE="session=? AND (instr(lower(user),lower(?))>0 OR instr(lower(code),lower(?))>0 OR EXISTS(SELECT 1 FROM customer_profiles p WHERE p.user=bookings.user AND (instr(lower(p.nickname),lower(?))>0 OR instr(p.phone,?)>0 OR instr(lower(p.openid),lower(?))>0))) AND (?='' OR status=?)"
+BOOKING_WHERE="session=? AND (instr(lower(user),lower(?))>0 OR instr(lower(code),lower(?))>0 OR lower(id)=lower(?) OR EXISTS(SELECT 1 FROM customer_profiles p WHERE p.user=bookings.user AND (instr(lower(p.nickname),lower(?))>0 OR instr(p.phone,?)>0 OR instr(lower(p.openid),lower(?))>0))) AND (?='' OR status=?)"
 PROFILE_FIELDS=",COALESCE((SELECT nickname FROM customer_profiles p WHERE p.user=bookings.user),'') nickname,COALESCE((SELECT phone FROM customer_profiles p WHERE p.user=bookings.user),'') phone,COALESCE((SELECT openid FROM customer_profiles p WHERE p.user=bookings.user),'') openid"
-def booking_params(sid,search,status):return (sid,search,search,search,search,search,status,status)
+def booking_params(sid,search,status):return (sid,search,search,search,search,search,search,status,status)
 
 def generate_export(job_id):
     EXPORT_DIR.mkdir(parents=True,exist_ok=True)
@@ -212,8 +212,8 @@ def generate_export(job_id):
                 with closing(sqlite3.connect(snapshot)) as target: source.backup(target)
         with closing(sqlite3.connect(snapshot)) as db:
             if job['kind']=='bookings':
-                header=['会员标识','预约凭证','状态','预约时间','核销时间','核销人','昵称','手机号','OpenID']
-                cursor=db.execute("SELECT user,code,status,created,verified_at,verified_by"+PROFILE_FIELDS+" FROM bookings WHERE "+BOOKING_WHERE+" ORDER BY created DESC,id DESC",booking_params(job['session'],job['search'],job['status_filter']))
+                header=['会员标识','预约凭证','状态','预约时间','核销时间','核销人','昵称','手机号','OpenID','预约编号']
+                cursor=db.execute("SELECT user,code,status,created,verified_at,verified_by"+PROFILE_FIELDS+",id FROM bookings WHERE "+BOOKING_WHERE+" ORDER BY created DESC,id DESC",booking_params(job['session'],job['search'],job['status_filter']))
             else:header,cursor=audit_exports.rows(db,job)
             with output.open('w',encoding='utf-8-sig',newline='') as file:
                 writer=csv.writer(file)
@@ -653,11 +653,11 @@ class Handler(SimpleHTTPRequestHandler):
                     search = query.get('search',[''])[0][:100]
                     status = query.get('status',[''])[0]
                     if status not in ('','reserved','verified'): raise ValueError()
-                    cursor = db.execute("SELECT user,code,status,created"+PROFILE_FIELDS+" FROM bookings WHERE "+BOOKING_WHERE+" ORDER BY created DESC,id DESC",booking_params(sid,search,status))
+                    cursor = db.execute("SELECT user,code,status,created"+PROFILE_FIELDS+",id FROM bookings WHERE "+BOOKING_WHERE+" ORDER BY created DESC,id DESC",booking_params(sid,search,status))
                     self.send_response(200); self.send_header('Content-Type','text/csv; charset=utf-8'); self.send_header('Content-Disposition','attachment; filename="reservations.csv"'); self.send_header('Cache-Control','no-store'); self.send_header('Connection','close'); self.end_headers()
                     self.close_connection=True
                     self.wfile.write(b'\xef\xbb\xbf')
-                    for values in [('会员标识','预约凭证','状态','预约时间','昵称','手机号','OpenID')]:
+                    for values in [('会员标识','预约凭证','状态','预约时间','昵称','手机号','OpenID','预约编号')]:
                         output=io.StringIO(); csv.writer(output).writerow(values); self.wfile.write(output.getvalue().encode())
                     for row in cursor:
                         values = [str(v) for v in row]

@@ -115,7 +115,7 @@ class Flows(unittest.TestCase):
     def test_case_insensitive_booking_search_and_export(self):
         sid=self.request('session/create',{'title':'大小写搜索','location':'蓝莓店','starts':0,'capacity':3})[1]['session']
         booking=self.request('reserve',{'session':sid,'user':'MiXeD-Member'},'')[1]
-        for search in ['mixed-member',booking['code'].lower()]:
+        for search in ['mixed-member',booking['code'].lower(),booking['id']]:
             result=self.request('admin?'+__import__('urllib.parse',fromlist=['urlencode']).urlencode({'session':sid,'search':search}))[1]
             self.assertEqual(result['total'],1)
             self.assertEqual(result['bookings'][0]['code'],booking['code'])
@@ -127,6 +127,8 @@ class Flows(unittest.TestCase):
             self.assertEqual(row['state'],'done')
             text=(server.EXPORT_DIR/(job+'.csv')).read_text(encoding='utf-8-sig')
             self.assertIn('MiXeD-Member',text)
+            self.assertIn('预约编号',text.splitlines()[0])
+            self.assertIn(booking['id'],text.splitlines()[1])
 
     def test_customer_identity_ownership_and_recovery(self):
         from unittest.mock import patch
