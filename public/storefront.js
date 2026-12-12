@@ -37,8 +37,8 @@ hero.onclick = event => {
   if (currentSlide?.product) showProduct(currentSlide.product);
   else showActivity('details', currentSlide?.activity?.id);
 };
-$('openActivity').onclick = $('tabActivity').onclick = $('activityDetails').onclick = () => showActivity('details');
-$('openBooking').onclick = $('activityBooking').onclick = () => showActivity('booking');
+$('tabActivity').onclick = $('activityDetails').onclick = () => showActivity('details');
+$('activityBooking').onclick = () => showActivity('booking');
 $('closeActivity').onclick = () => activityDialog.close();
 $('activityReminder').onclick = () => $('openReminders').click();
 
@@ -436,6 +436,7 @@ async function loadMine(section) {
   $('mineSettings').hidden = section !== 'settings';
   mineDialog.querySelectorAll('[data-mine]').forEach(button =>
     button.setAttribute('aria-pressed',String(button.dataset.mine === section)));
+  if (!section) return;
   if (section === 'settings') {
     $('displayNickname').value = localStorage.getItem('display-nickname') || '';
     return;
@@ -492,7 +493,7 @@ async function loadMine(section) {
     if (request === mineRequest) content.textContent = error.message;
   }
 }
-$('openMine').onclick = () => {mineDialog.showModal();loadMine('bookings');};
+$('openMine').onclick = () => {loadMine(null);mineDialog.showModal();};
 $('closeMine').onclick = () => mineDialog.close();
 mineDialog.querySelectorAll('[data-mine]').forEach(button => {
   button.onclick = () => {

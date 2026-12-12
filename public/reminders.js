@@ -21,6 +21,16 @@ $('addReminder').onclick=()=>reminderAction(()=>reminderApi('reminders',{user:$(
 $('refreshReminders').onclick=loadReminders;
 $('reminderPrev').onclick=()=>{reminderPage--;loadReminders();};$('reminderNext').onclick=()=>{reminderPage++;loadReminders();};
 setInterval(()=>{if($('reminderDialog').open&&!document.hidden&&!reminderBusy)loadReminders();},10000);
-$('openPrivacy').onclick=async()=>{try{const p=await reminderApi('privacy');$('privacyContent').textContent=[p.operator,p.contact,...p.purposes,p.rights,'版本：'+p.version].join('\n\n');$('privacyDialog').showModal();}catch(error){$('message').textContent=error.message;}};
+$('openPrivacy').onclick = async () => {
+  const content = $('privacyContent');
+  content.textContent = '正在加载隐私说明…';
+  $('privacyDialog').showModal();
+  try {
+    const p = await reminderApi('privacy');
+    content.textContent = [p.operator,p.contact,...p.purposes,p.rights,'版本：'+p.version].join('\n\n');
+  } catch {
+    content.textContent = '隐私说明加载失败，请关闭后重新打开。';
+  }
+};
 $('closePrivacy').onclick=()=>$('privacyDialog').close();
 reminderApi('client-config').then(config=>{if(config.authMode==='wechat'){$('user').disabled=true;$('reserve').hidden=true;$('addReminder').disabled=true;$('message').textContent='请通过微信小程序登录后预约；网页仅展示活动。';}}).catch(()=>{});
