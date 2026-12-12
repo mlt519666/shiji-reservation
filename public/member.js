@@ -20,6 +20,7 @@ async function loadMember(silent=false) {
     $('pointsPrev').disabled = true;
     $('pointsNext').disabled = true;
     $('pointsPage').textContent = '1 / 1';
+    $('memberMessage').textContent = '完成预约后，可在这里查看积分记录。';
     return;
   }
   try {
@@ -41,7 +42,7 @@ async function loadMember(silent=false) {
       row.className = 'point-entry';
       const detail = document.createElement('div');
       for (const [className,text] of [
-        ['point-store',entry.store],
+        ['point-store',publicActivityLocation(entry.store)],
         ['point-money',(entry.kind === 'earn' ? '消费 ' : entry.kind === 'refund' ? '退回 ' : '抵扣 ') + (entry.amount_cents/100).toFixed(2) + ' 元'],
         ['point-time',timestamp(entry.created)]
       ]) {
@@ -65,9 +66,17 @@ async function loadMember(silent=false) {
     if (request === memberRequest) $('memberMessage').textContent = error.message;
   }
 }
+function showPointsHistory(show) {
+  const panel = $('pointsHistory');
+  panel.hidden = !show;
+  $('togglePointsHistory').setAttribute('aria-expanded', String(show));
+  if (show) panel.scrollIntoView({block:'start'});
+}
 function openMember() {
   memberPage = 1;
+  showPointsHistory(false);
   if (!memberDialog.open) memberDialog.showModal();
+  memberDialog.scrollTop = 0;
   $('qr').removeAttribute('src');
   $('ticketStatus').textContent='正在同步入场凭证';
   refreshTicket();
@@ -76,6 +85,7 @@ function openMember() {
 $('openMember').onclick = openMember;
 $('tabMember').onclick = openMember;
 $('closeMember').onclick = () => memberDialog.close();
+$('togglePointsHistory').onclick = () => showPointsHistory($('pointsHistory').hidden);
 $('openRules').onclick = () => rulesDialog.showModal();
 $('closeRules').onclick = () => rulesDialog.close();
 $('pointsPrev').onclick = () => {memberPage--;loadMember();};

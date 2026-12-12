@@ -695,6 +695,10 @@ async function loadMine(section) {
   const content = $('mineContent');
   const identity = $('user').value.trim();
   content.replaceChildren();
+  const heading = $('mineSectionHeading');
+  heading.textContent = ({bookings:'我的预约',orders:'我的订单',coupons:'我的优惠券',settings:'设置'})[section] || '';
+  heading.hidden = !heading.textContent;
+  content.dataset.section = section || '';
   $('mineIdentity').textContent = localStorage.getItem('display-nickname') || identity || '访客';
   let id = localStorage.getItem('shiji-display-id');
   if (!id) {
@@ -708,6 +712,7 @@ async function loadMine(section) {
   if (!section) return;
   if (section === 'settings') {
     $('displayNickname').value = localStorage.getItem('display-nickname') || '';
+    $('mineSettingsStatus').textContent = '';
     return;
   }
   if (section === 'bookings') {
@@ -788,7 +793,7 @@ mineDialog.querySelectorAll('[data-mine]').forEach(button => {
         if (booking) selectActivity(booking.id);
       }
       openMember();
-      if (section === 'points') $('pointsRecords').scrollIntoView({block:'start'});
+      if (section === 'points') showPointsHistory(true);
     } else loadMine(section);
   };
 });
@@ -797,6 +802,6 @@ $('mineSettings').onsubmit = event => {
   const name = $('displayNickname').value.trim();
   localStorage.setItem('display-nickname',name);
   $('mineIdentity').textContent = name || $('user').value.trim() || '访客';
-  $('mineContent').textContent = '本机昵称已保存';
+  $('mineSettingsStatus').textContent = '本机昵称已保存';
 };
 loadCatalog();

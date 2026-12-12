@@ -523,3 +523,77 @@
 #batchItems li.batch-rare span{color:#7c4213}
 #batchItems li button{flex:none;margin:0}
 #drawBatch{width:100%;margin-top:12px}
+
+#memberDialog .member-console{
+  background:radial-gradient(ellipse at 100% 0,#f9dcb9a6,transparent 56%),linear-gradient(132deg,#e1efff,#c8e6f5);
+}
+#memberDialog .points-screen{
+  width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;
+  min-height:50px;margin:0 0 12px;padding:6px 11px;border-width:2px;border-radius:11px;
+  background:linear-gradient(104deg,#1a436c,#20627c);text-align:left;
+}
+#memberDialog .points-screen p{display:flex;align-items:center;gap:7px;margin:0;color:#eef7ff;font-weight:750}
+#memberDialog .points-screen img{width:25px;height:25px;border-radius:7px}
+#memberDialog .points-screen strong{font-size:clamp(26px,8vw,37px);line-height:1.04;color:#ffe4a2;overflow-wrap:anywhere}
+.member-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:13px}
+.member-tools button,#toggleMallOrders{
+  display:flex;justify-content:center;align-items:center;min-height:45px;gap:5px;padding:5px;
+  border:1px solid #9cbce7;border-radius:11px;background:linear-gradient(137deg,#fff,#dcecff);
+  box-shadow:0 3px #8badcf8f;color:#214377;font:clamp(11px,3.4vw,14px)/1.25 Pixel,"Microsoft YaHei",sans-serif;
+}
+.member-tools button:nth-child(2){border-color:#d4aa78;background:linear-gradient(132deg,#fff7e4,#ffe1b9);color:#65411b}
+.member-tools button:nth-child(3){border-color:#b0a3d9;background:linear-gradient(132deg,#faf5ff,#e4dcff);color:#493873}
+.member-tools img,#toggleMallOrders img{width:22px;height:22px;flex:none;border-radius:5px}
+.member-tools button[aria-expanded=true],#toggleMallOrders[aria-expanded=true]{background:#315698;color:#fff;border-color:#2b487c}
+.member-tools button:focus-visible,#toggleMallOrders:focus-visible{outline:2px solid #22529d;outline-offset:2px}
+#pointsHistory{margin:0 0 13px;padding:11px;border:1px solid #a9c5ed;border-radius:14px;background:#f7fbff;scroll-margin-top:80px}
+#pointsHistory h3{margin:0 0 8px;font:18px/1.3 Pixel,"Microsoft YaHei",sans-serif;color:#234a81}
+#pointsHistory .feedback{margin:0 0 7px;color:#355678}
+#pointsHistory .feedback:empty,#mallMessage:empty,#mineSettingsStatus:empty{display:none}
+#pointsHistory .point-entry{margin:6px 0;padding:9px;border:1px solid #dce8f8;border-radius:10px;background:linear-gradient(128deg,#fff,#e8f4ff)}
+#pointsHistory .point-store{color:#244879}
+#pointsHistory .point-money,#pointsHistory .point-time,#pointsHistory .point-balance{color:#496583}
+#pointsHistory .point-amount{color:#176655}
+#pointsHistory .point-amount.spend{color:#80446d}
+#pointsHistory .pagination,#mallHistory .pagination{margin:10px 0 2px}
+
+.mall-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:9px}
+.mall-summary section{
+  min-width:0;display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 9px;
+  border:1px solid #9aa6db;border-radius:11px;background:linear-gradient(125deg,#37346f,#525294);color:#fff2e0;
+}
+.mall-summary section span{font-size:12px;font-weight:750}
+.mall-summary section strong{font-size:clamp(20px,6vw,30px);line-height:1.1;overflow-wrap:anywhere;color:#ffe0a3}
+#toggleMallOrders{padding-inline:9px;border-color:#b199d6;background:linear-gradient(133deg,#f5f2ff,#e4d6fc);color:#49306e}
+#toggleMallOrders[aria-expanded=true]{background:#5b4192;color:#fff}
+#mallHistory{margin:12px 0;padding:8px 9px;border-radius:16px;background:#e7e9fa;border:1px solid #bdc5e9}
+#mallOrders{display:grid;gap:9px}
+.reward-order{margin:0;padding:11px 10px;background:linear-gradient(135deg,#fff,#fff1dd);border-color:#e0c6c7;box-shadow:0 2px #c0a5b329}
+.reward-order-heading{display:grid;grid-template-columns:45px minmax(0,1fr);align-items:center;gap:9px}
+.reward-order .reward-illustration{border-radius:9px;border:1px solid #fff}
+.reward-order h3{margin:0 0 4px}
+.reward-order-state{display:inline-block;padding:2px 6px;border-radius:6px;background:#e4eafa;color:#324e77;font-size:11px;font-weight:800}
+.reward-order-state.pending{background:#ffdba1;color:#673c0a}
+.reward-order-state.fulfilled{background:#d5f1df;color:#235d4b}
+.reward-order-details{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px}
+.reward-order p{margin:4px 0;color:#405675}
+.reward-order .reward-cost{flex:none;font-size:14px;background:#48457f;color:#ffe6a9;border-radius:7px;padding:3px 6px;white-space:nowrap}
+.reward-order-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.reward-order-actions .soft-button{min-height:38px;margin:0;padding:5px 7px;color:#433b71;background:#f4eeff;border-color:#d4bde6}
+.reward-order-actions .soft-button:first-child{background:#3b588c;border-color:#314b79;color:#fff}
+
+#mineDialog .mine-grid{--tile-gap:clamp(9px,3vw,14px);display:flex;flex-wrap:wrap;justify-content:center;gap:15px var(--tile-gap);margin-bottom:23px}
+#mineDialog .mine-grid button{flex:0 0 calc((100% - 3 * var(--tile-gap)) / 4);min-height:89px}
+.mine-section-heading{margin:0 0 10px;color:#224580;font:21px/1.2 Pixel,"Microsoft YaHei",sans-serif}
+#mineContent:not(:empty){display:grid;gap:9px}
+#mineContent .mine-entry,#mineSettings{
+  padding:12px 13px;border:1px solid #b9d4f1;border-radius:14px;
+  background:linear-gradient(128deg,#fff 18%,#e8f4ff);box-shadow:0 3px #9ebce644;
+}
+#mineContent[data-section=orders] .mine-entry{background:linear-gradient(128deg,#fff,#f2eaff);border-color:#d4c5ed}
+#mineContent[data-section=coupons] .mine-entry{background:linear-gradient(128deg,#fff,#fff1d6);border-color:#e6c985}
+#mineContent .mine-entry>strong{color:#264982;font:18px/1.23 Pixel,"Microsoft YaHei",sans-serif}
+#mineContent .mine-entry>p,#mineSettings>p{color:#415e81}
+#mineContent .mine-entry .soft-button,#mineSettings .soft-button{background:#355b9b;color:#fff;border-color:#2d4e88;font-weight:750;margin-top:6px}
+#mineSettings label{display:block;margin-bottom:5px;color:#254878;font-weight:750}
+@media(max-width:350px){.member-tools button{flex-direction:column;gap:2px;min-height:51px}}

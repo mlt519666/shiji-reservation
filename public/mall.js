@@ -7,7 +7,11 @@ async function mallRun(action){if(mallBusy)return;mallBusy=true;$('mallMessage')
 async function loadMall(){
   const request=++mallRequest,code=ticketCode;mallCode=code;
   $('mallBalance').textContent='—';$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();$('mallPrev').disabled=true;$('mallNext').disabled=true;$('mallPage').textContent='—';
-  if(!code){$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();$('mallMessage').textContent='请先预约，再使用会员积分兑换。';return;}
+  if(!code){
+    $('mallMessage').textContent='请先预约，再使用会员积分兑换。';
+    $('mallOrders').append(element('p','完成预约后，可在这里查看兑换记录。','empty'));
+    return;
+  }
   try{
     const result=await mallApi('mall?'+new URLSearchParams({code,page:mallPage}));
     if(request!==mallRequest||code!==ticketCode)return;
@@ -26,10 +30,24 @@ async function loadMall(){
     }
     if(!result.rewards.length)$('mallRewards').append(element('p','小礼物还在准备中，请稍后再来。','empty'));
     for(const order of result.orders){
-      const card=element('section',undefined,'reward-card');card.append(element('h3',customerLabel(order.title,'积分兑换')),element('p',publicActivityLocation(order.store)+' · '+order.cost+'积分'),element('p',order.description),element('p',timestamp(order.created)),element('strong',({pending:'待到店领取',fulfilled:'已领取',cancelled:'已取消，积分已退回'})[order.status]));
+      const card=element('article',undefined,'reward-card reward-order');
+      const heading=element('div',undefined,'reward-order-heading');
+      const illustration=element('span',undefined,'reward-illustration '+order.kind);
+      illustration.setAttribute('aria-hidden','true');
+      const info=element('div',undefined,'reward-info');
+      const state=element('span',({pending:'待到店领取',fulfilled:'已领取',cancelled:'已取消，积分已退回'})[order.status],
+        'reward-order-state '+order.status);
+      info.append(element('h3',customerLabel(order.title,'积分兑换')),state);
+      heading.append(illustration,info);
+      const details=element('div',undefined,'reward-order-details');
+      details.append(element('p',publicActivityLocation(order.store)),
+        element('strong',order.cost+' 积分','pixel reward-cost'));
+      card.append(heading,details,element('p',order.description),element('p',timestamp(order.created)));
       if(order.status==='pending'){
-        mallButton('出示兑换码',async()=>showRewardTicket(order.code),card);
-        mallButton('取消兑换并退回积分',async()=>mallApi('mall/cancel',{code,order:order.code}),card);
+        const actions=element('div',undefined,'reward-order-actions');
+        mallButton('出示兑换码',async()=>showRewardTicket(order.code),actions);
+        mallButton('取消兑换并退回积分',async()=>mallApi('mall/cancel',{code,order:order.code}),actions);
+        card.append(actions);
       }
       $('mallOrders').append(card);
     }
@@ -43,7 +61,19 @@ async function showRewardTicket(order){
   async function update(){try{const result=await mallApi('mall-ticket?'+new URLSearchParams({code:mallCode,order}));if(!$('rewardDialog').open||$('rewardCode').textContent!==order)return;if(result.status!=='pending'){$('rewardQr').removeAttribute('src');$('rewardTicketStatus').textContent=result.status==='fulfilled'?'已领取':'已取消';clearInterval(mallTimer);return;}$('rewardQr').src=result.image;$('rewardTicketStatus').textContent='每15秒刷新，请在兑换门店出示';}catch(error){$('rewardQr').removeAttribute('src');$('rewardTicketStatus').textContent=error.message;}}
   await update();if($('rewardDialog').open&&$('rewardCode').textContent===order)mallTimer=setInterval(update,15000);
 }
-$('openMall').onclick=$('tabMall').onclick=()=>{mallPage=1;$('mallMessage').textContent='';$('mallDialog').showModal();loadMall();};
+function showMallOrders(show) {
+  $('mallHistory').hidden = !show;
+  $('toggleMallOrders').setAttribute('aria-expanded',String(show));
+}
+$('toggleMallOrders').onclick=()=>showMallOrders($('mallHistory').hidden);
+$('openMall').onclick=$('tabMall').onclick=()=>{
+  mallPage=1;
+  showMallOrders(false);
+  $('mallMessage').textContent='';
+  $('mallDialog').showModal();
+  $('mallDialog').scrollTop=0;
+  loadMall();
+};
 $('closeMall').onclick=()=>{$('mallDialog').close();if(memberDialog.open)loadMember();};
 $('mallPrev').onclick=()=>{mallPage--;loadMall();};$('mallNext').onclick=()=>{mallPage++;loadMall();};
 $('closeReward').onclick=()=>$('rewardDialog').close();$('rewardDialog').addEventListener('close',()=>{clearInterval(mallTimer);loadMall();});
