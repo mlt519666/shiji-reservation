@@ -28,6 +28,43 @@ class Flows(unittest.TestCase):
         try:
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=30) as r:return r.status,json.load(r)
         except urllib.error.HTTPError as e:return e.code,json.load(e)
+    def test_demo_shop_payment_and_single_draw(self):
+        from unittest.mock import patch
+
+        def shop(path, data=None, key='a'*64):
+            request=urllib.request.Request(
+                self.base+'/api/demo-shop/'+path,
+                data=json.dumps(data).encode() if data is not None else None,
+                headers={'Content-Type':'application/json','X-Demo-Shop-Key':key})
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                with opener.open(request, timeout=5) as response:
+                    return response.status,json.load(response)
+            except urllib.error.HTTPError as error:
+                return error.code,json.load(error)
+
+        self.assertEqual(len(shop('catalog')[1]),4)
+        args={'product':'bunny','requestId':'2b8c4804-2cb9-4807-b48b-5f295aee58b6','cents':1,'paid':True}
+        status,order=shop('create',args)
+        self.assertEqual(status,200)
+        self.assertEqual(order['cents'],3900)
+        self.assertIsNone(order['paid_at'])
+        self.assertEqual(shop('create',args)[1]['id'],order['id'])
+        request={'order':order['id']}
+        self.assertEqual(shop('draw',request)[0],409)
+        self.assertEqual(shop('simulate-payment',request,key='b'*64)[0],404)
+        self.assertEqual(shop('orders',key='b'*64)[1],[])
+        self.assertTrue(shop('simulate-payment',request)[1]['paid_at'])
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(lambda _:shop('draw',request),range(2)))
+        self.assertEqual([r[0] for r in results],[200,200])
+        self.assertTrue(results[0][1]['variant'])
+        self.assertEqual(results[0][1],results[1][1])
+        self.assertEqual(shop('orders')[1], [results[0][1]])
+        with patch.dict(os.environ,{'APP_ENV':'production'}):
+            self.assertEqual(shop('catalog')[0],404)
+            self.assertEqual(shop('simulate-payment',request)[0],404)
+
     def test_rewards_atomic_flow(self):
         tokens={role:self.request('staff',{'name':'mall-'+role,'role':role})[1]['token'] for role in ['operator','verifier','readonly']}
         sid=self.request('session/create',{'title':'兑换流程','location':'蓝莓店','starts':0,'capacity':5})[1]['session']

@@ -28,3 +28,25 @@
 .member-console .ticket-caption,.member-console #ticketStatus,.member-console #code{color:#426784}
 .member-console .empty{color:#426784;margin:0}
 .member-console #qr:not([src]){visibility:hidden}
+
+.hero-activity{position:relative;z-index:1;text-align:left;max-width:61%;padding:8px 10px;background:#fff9;color:#205986;border-radius:12px;overflow-wrap:anywhere;display:grid;gap:4px}
+.hero-activity small{color:#365f83;font-size:10px}
+.welcome{perspective:760px}
+.hero-activity.is-rotating{animation:activity-turn .5s ease both}
+@keyframes activity-turn{from{opacity:.3;transform:rotateY(-24deg) translateZ(-18px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.hero-activity.is-rotating{animation:none}}
+.shop-section{margin:22px 0}.shop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.shop-item{min-width:0;display:grid;gap:6px;align-content:start;text-align:left;padding:8px;background:#fff;border:1px solid #c8dff3;border-radius:17px;box-shadow:0 3px 0 #d7e7f7;color:#234e75}
+.shop-photo{display:block;width:100%;aspect-ratio:1;background-image:url(/shop-products.png);background-size:200% 200%;border-radius:11px}
+.shop-photo.star{background-position:right top}.shop-photo.stickers{background-position:left bottom}.shop-photo.figure{background-position:right bottom}
+.shop-item small{font-size:11px;color:#466884;line-height:1.5}.shop-price{color:#155d9b;font-weight:750}
+.product-photo{max-width:270px;margin:auto}.shop-status{font-size:13px;color:#365f83;overflow-wrap:anywhere}
+.activity-entries,.mine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.activity-dialog .card{margin:10px 0}.activity-dialog .soft-button[aria-pressed=true],.mine-grid button[aria-pressed=true]{background:#206aab;color:white}
+.mine-grid button,.activity-entries .soft-button{padding:11px 5px;border-radius:10px;background:#e0f0fd;color:#234f77}
+.mine-grid{margin-bottom:16px}.mine-entry{border-top:1px solid #cee2f4;padding:10px 0;overflow-wrap:anywhere}
+.mine-entry p{margin:4px 0;font-size:12px}.tab-bar button{min-height:44px}
+
+.hero-controls{display:flex;align-items:center;justify-content:center;gap:9px;margin:9px 0;color:#365f83;font-size:12px}
+.hero-controls button{padding:8px 10px;border-radius:10px;background:#e0f0fd;color:#234f77}
+.hero-controls button:disabled{opacity:.5}.member-content #mineSettings input{width:100%}

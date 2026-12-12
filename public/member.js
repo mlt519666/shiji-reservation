@@ -15,7 +15,7 @@ async function loadMember(silent=false) {
   }
   $('memberEmpty').hidden = !!code;
   $('ticket').hidden = !code;
-  $('memberName').textContent = $('user').value.trim() || '欢迎来到拾集';
+  $('memberName').textContent = localStorage.getItem('display-nickname') || $('user').value.trim() || '欢迎来到拾集';
   if (!code) {
     $('pointsPrev').disabled = true;
     $('pointsNext').disabled = true;

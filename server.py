@@ -3,6 +3,7 @@ import subprocess
 import queue
 import points
 import mall
+import shop_demo
 import audit_exports
 import admin_controls
 import customer_auth
@@ -103,6 +104,7 @@ def initialize():
         RATE_LIMITS.update(RATE_DEFAULTS)
         points.initialize(db)
         mall.initialize(db)
+        shop_demo.initialize(db)
         customer_auth.initialize(db)
         admin_controls.initialize(db)
         reminders.initialize(db)
@@ -509,6 +511,14 @@ class Handler(SimpleHTTPRequestHandler):
                 with connect() as db:template=reminders.config(db)['templateId']
                 return self.reply({'authMode':'wechat' if customer_auth.required() or wechat.configured() else 'demo',
                     'wechatConfigured':wechat.configured(),'privacyVersion':customer_auth.PRIVACY_VERSION,'reminderTemplateId':template,'smsConfigured':sms.configured(),'riskEnabled':os.environ.get('WECHAT_RISK_ENABLED')=='1'})
+            if url.path in ('/api/demo-shop/catalog','/api/demo-shop/orders'):
+                if customer_auth.required() or wechat.configured():
+                    return self.reply({'error':'当前环境未开启演示商品'},404)
+                if url.path.endswith('/catalog'):
+                    return self.reply(shop_demo.catalog())
+                owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
+                with connect() as db:
+                    return self.reply(shop_demo.orders(db,owner))
             if url.path=='/api/privacy':
                 return self.reply({'version':customer_auth.PRIVACY_VERSION,'operator':os.environ.get('PRIVACY_OPERATOR','经营主体待配置'),
                     'contact':os.environ.get('PRIVACY_CONTACT','客服联系方式待配置'),
@@ -702,6 +712,14 @@ class Handler(SimpleHTTPRequestHandler):
             if length>maximum: return self.reply({'error':'请求过大'},413)
             data = json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError()
+            if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw'):
+                if customer_auth.required() or wechat.configured():
+                    return self.reply({'error':'当前环境未开启演示商品'},404)
+                owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
+                with connect() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    result=shop_demo.act(db,owner,self.path.rsplit('/',1)[-1],data,now())
+                return self.reply(result)
             if self.path=='/api/auth/login':
                 if data.get('privacyAccepted') is not True or data.get('privacyVersion')!=customer_auth.PRIVACY_VERSION:
                     return self.reply({'error':'请先阅读并同意当前隐私说明'},400)
