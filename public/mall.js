@@ -6,15 +6,16 @@ function mallButton(label,action,parent){const button=element('button',label,'so
 async function mallRun(action){if(mallBusy)return;mallBusy=true;$('mallMessage').textContent='处理中…';try{await action();$('mallMessage').textContent='操作成功';await loadMall();if(memberDialog.open)await loadMember();}catch(error){$('mallMessage').textContent=error.message;}finally{mallBusy=false;}}
 async function loadMall(){
   const request=++mallRequest,code=ticketCode;mallCode=code;
+  $('mallBalance').textContent='—';$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();$('mallPrev').disabled=true;$('mallNext').disabled=true;$('mallPage').textContent='—';
   if(!code){$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();$('mallMessage').textContent='请先预约，再使用会员积分兑换。';return;}
   try{
     const result=await mallApi('mall?'+new URLSearchParams({code,page:mallPage}));
     if(request!==mallRequest||code!==ticketCode)return;
-    mallPage=result.page;$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();
+    $('mallBalance').textContent=result.balance;mallPage=result.page;$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();
     for(const reward of result.rewards){
       const card=element('section',undefined,'reward-card');card.append(element('span',reward.kind==='gift'?'小小礼物':'现金券','reward-type'),element('h3',reward.title),element('p',reward.description),element('p',reward.store),element('strong',reward.cost+' 积分','pixel'));
       card.append(element('p','剩余 '+reward.stock+' 份'));
-      const button=mallButton(reward.stock?'确认兑换 · '+reward.cost+'积分':'暂时兑完啦',async()=>{const key='redeem:'+code+':'+reward.id;if(!redeemKeys.has(key)){const requestId=localStorage.getItem(key)||crypto.randomUUID();redeemKeys.set(key,requestId);localStorage.setItem(key,requestId);}await mallApi('mall/redeem',{code,reward:reward.id,requestId:redeemKeys.get(key)});redeemKeys.delete(key);localStorage.removeItem(key);},card);button.disabled=!reward.stock;$('mallRewards').append(card);
+      const button=mallButton(!reward.stock?'暂时兑完啦':reward.cost>result.balance?'积分不足 · '+reward.cost+'积分':'确认兑换 · '+reward.cost+'积分',async()=>{const key='redeem:'+code+':'+reward.id;if(!redeemKeys.has(key)){const requestId=localStorage.getItem(key)||crypto.randomUUID();redeemKeys.set(key,requestId);localStorage.setItem(key,requestId);}await mallApi('mall/redeem',{code,reward:reward.id,requestId:redeemKeys.get(key)});redeemKeys.delete(key);localStorage.removeItem(key);},card);button.disabled=!reward.stock||reward.cost>result.balance;$('mallRewards').append(card);
     }
     if(!result.rewards.length)$('mallRewards').append(element('p','小礼物还在准备中，请稍后再来。','empty'));
     for(const order of result.orders){

@@ -32,7 +32,11 @@ def listing(db, code='', staff=False, page=1):
     total=db.execute('SELECT count(*) FROM redemptions'+where,args).fetchone()[0]
     page=min(max(1,page),max(1,(total+9)//10))
     orders=[dict(r) for r in db.execute('SELECT * FROM redemptions'+where+' ORDER BY created DESC,code LIMIT 10 OFFSET ?',args+((page-1)*10,))]
-    return {'rewards':rewards,'orders':orders,'page':page,'total':total,'size':10}
+    result={'rewards':rewards,'orders':orders,'page':page,'total':total,'size':10}
+    if not staff:
+        account=db.execute('SELECT balance FROM members WHERE user=?',(user,)).fetchone()
+        result['balance']=account['balance'] if account else 0
+    return result
 
 
 def save(db,data):

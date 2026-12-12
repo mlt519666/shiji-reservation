@@ -1,5 +1,5 @@
 Page({
-  data:{code:'',rewards:[],orders:[],page:1,pages:1,message:'',busy:false,qr:'',order:''},
+  data:{balance:null,code:'',rewards:[],orders:[],page:1,pages:1,message:'',busy:false,qr:'',order:''},
   onLoad(query){this.setData({code:query.code||''});this.keys={};},
   onShow(){this.hidden=false;this.load();if(this.data.order){this.ticket();this.timer=setInterval(()=>this.ticket(),15000);}},
   onHide(){this.hidden=true;clearInterval(this.timer);this.clearQr();},
@@ -8,7 +8,7 @@ Page({
   request(path,data){return new Promise((resolve,reject)=>wx.request({url:getApp().globalData.baseUrl+'/api/'+path,method:data?'POST':'GET',data,header:getApp().authHeader(),timeout:5000,success:r=>r.statusCode===200?resolve(r.data):reject(Error(r.data.error||'操作失败')),fail:()=>reject(Error('网络异常，请稍后重试'))}));},
   async load(){
     if(!this.data.code)return this.setData({message:'请先完成预约，再使用会员积分兑换。'});
-    try{const result=await this.request('mall?code='+encodeURIComponent(this.data.code)+'&page='+this.data.page);this.setData({rewards:result.rewards,orders:result.orders.map(o=>({...o,statusText:({pending:'待到店领取',fulfilled:'已领取',cancelled:'已取消，积分已退回'})[o.status]})),page:result.page,pages:Math.max(1,Math.ceil(result.total/result.size))});}catch(error){this.setData({message:error.message});}
+    try{const result=await this.request('mall?code='+encodeURIComponent(this.data.code)+'&page='+this.data.page);this.setData({balance:result.balance,rewards:result.rewards,orders:result.orders.map(o=>({...o,statusText:({pending:'待到店领取',fulfilled:'已领取',cancelled:'已取消，积分已退回'})[o.status]})),page:result.page,pages:Math.max(1,Math.ceil(result.total/result.size))});}catch(error){this.setData({message:error.message});}
   },
   async redeem(event){
     if(this.data.busy)return;

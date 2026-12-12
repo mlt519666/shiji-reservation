@@ -48,6 +48,7 @@ class Flows(unittest.TestCase):
         winner=[a,b][index];loser=[a,b][1-index];order=attempts[index][1]['order']
         replay=self.request('mall/redeem',{'code':winner,'reward':rid,'requestId':'same-request-123'},'')[1]
         self.assertTrue(replay['replayed'])
+        self.assertEqual(self.request('mall?code='+winner,token='')[1]['balance'],13)
         self.assertEqual(self.request('member?code='+winner,token='')[1]['balance'],13)
         self.assertEqual(self.request('member?code='+loser,token='')[1]['balance'],20)
         self.assertEqual(self.request('mall/cancel',{'code':loser,'order':order['code']},'')[0],404)
@@ -73,6 +74,7 @@ class Flows(unittest.TestCase):
         self.request('points',{'user':['reward-a','reward-b'][index],'store':'蓝莓店','reference':'after-reward-backup','kind':'earn','amount':'1'})
         self.assertEqual(self.request('restore',{'name':backup[1]['name'],'confirm':'确认恢复'})[0],200)
         self.assertEqual(self.request('mall?code='+winner,token='')[1]['orders'][0]['status'],'fulfilled')
+        self.assertEqual(self.request('mall?code='+winner,token='')[1]['balance'],13)
         self.assertEqual(self.request('member?code='+winner,token='')[1]['balance'],13)
         self.assertEqual(self.request('mall/redeem',{'code':winner,'reward':rid,'requestId':'invalid'},'')[0],400)
         self.request('mall/reward',{**config,'id':rid,'active':False})
