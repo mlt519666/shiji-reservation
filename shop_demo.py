@@ -63,6 +63,10 @@ def initialize(db):
         drawn_at INTEGER NOT NULL, variant_index INTEGER NOT NULL
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS demo_shop_draw_recent ON demo_shop_draw_feed(product,drawn_at DESC)")
+    db.execute("""CREATE TABLE IF NOT EXISTS demo_shop_batch_items(
+        order_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, position INTEGER NOT NULL,
+        UNIQUE(batch_id,position)
+    )""")
 
 
 def product_detail(key):
@@ -98,15 +102,30 @@ def response(row):
     item = dict(row)
     item.pop("owner")
     item.pop("request_id")
+    if item.get("batch_id") is None:
+        item.pop("batch_id", None)
     result = item["variant"]
     if result is not None:
         item["variant_index"] = PRODUCTS[item["product"]][3].index(result)
+        item["variant_name"] = "隐藏款" if item["variant_index"] == 2 else result
     return item
 
 
 def orders(db, owner):
     return [response(row) for row in db.execute(
-        "SELECT * FROM demo_shop_orders WHERE owner=? ORDER BY created DESC,id LIMIT 50", (owner,))]
+        """SELECT o.*,b.batch_id FROM demo_shop_orders o LEFT JOIN demo_shop_batch_items b ON b.order_id=o.id
+           WHERE o.owner=? ORDER BY o.created DESC,o.id LIMIT 50""", (owner,))]
+
+
+def batch_orders(db, owner, batch):
+    if not isinstance(batch, str) or not re.fullmatch(r"[a-f0-9]{64}", batch):
+        raise PointsError("结算批次不存在", 404)
+    items = [response(row) for row in db.execute(
+        """SELECT o.*,b.batch_id FROM demo_shop_batch_items b JOIN demo_shop_orders o ON o.id=b.order_id
+           WHERE b.batch_id=? AND o.owner=? ORDER BY b.position""", (batch,owner))]
+    if not items:
+        raise PointsError("结算批次不存在", 404)
+    return items
 
 
 def draw_feed(db, product):
@@ -144,12 +163,31 @@ def batch_checkout(db, owner, items, now):
         if type(entry.get("cents")) is not int or entry["cents"] != order["cents"]:
             raise PointsError("商品价格已更新，请重新核对", 409)
         paid.append(act(db, owner, "simulate-payment", {"order": order["id"]}, now))
-    return paid
+    batch = hashlib.sha256("".join(sorted(order["id"] for order in paid)).encode("ascii")).hexdigest()
+    for position, order in enumerate(paid):
+        db.execute("""INSERT INTO demo_shop_batch_items VALUES(?,?,?)
+                      ON CONFLICT(order_id) DO NOTHING""", (order["id"],batch,position))
+        actual = db.execute("SELECT batch_id FROM demo_shop_batch_items WHERE order_id=?", (order["id"],)).fetchone()
+        if actual["batch_id"] != batch:
+            raise PointsError("商品已结算，请在我的订单查看", 409)
+    return batch_orders(db, owner, batch)
 
 
 def act(db, owner, action, data, now):
     if action == "checkout":
         return batch_checkout(db, owner, data.get("items"), now)
+    if action == "draw-batch":
+        batch = data.get("batch")
+        items = batch_orders(db, owner, batch)
+        order = data.get("order")
+        if order is not None:
+            items = [item for item in items if item["id"] == order]
+            if not items:
+                raise PointsError("该订单不在此结算批次中", 404)
+        for item in items:
+            if item["variant"] is None:
+                act(db, owner, "draw", {"order":item["id"],"share":data.get("share") is True}, now)
+        return batch_orders(db, owner, batch)
     if action == "create":
         product = data.get("product")
         request = data.get("requestId")

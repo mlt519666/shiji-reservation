@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾集 · 快乐预约</title><link rel="stylesheet" href="/customer.css?v=20261212-shop16"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾集 · 快乐预约</title><link rel="stylesheet" href="/customer.css?v=20261213-shop17"></head>
 <body>
 <div id="startup" class="startup" role="status">
   <div class="startup-brand">
@@ -17,6 +17,7 @@
         <span id="heroArtwork" class="hero-artwork" aria-hidden="true">
           <img id="heroBanner" alt="" draggable="false" hidden>
           <img id="heroProductArt" class="shop-photo" alt="" draggable="false" hidden>
+          <span class="hero-event-art"></span>
           <span class="cloud-friend" aria-hidden="true"><i class="ear left"></i><i class="ear right"></i><span class="face"><b class="eye left"></b><b class="eye right"></b><i class="cheek left"></i><i class="cheek right"></i><i class="smile"></i></span><i class="paw"></i><span class="spark one">✦</span><span class="spark two">✧</span></span>
         </span>
         <span class="hero-copy"><span id="heroKind" class="hero-kind">门店快闪</span><span id="heroTitle" class="hero-title">把小小快乐装进口袋</span><small id="heroPlace"></small><span id="heroCta" class="hero-cta">查看活动 ›</span></span>
@@ -79,15 +80,24 @@
   <div class="dialog-header"><h2 id="cartHeading">购物车</h2><button id="closeCart" aria-label="关闭购物车">×</button></div>
   <div class="member-content">
     <div id="cartTools" class="cart-tools" hidden>
-      <button id="checkoutAll" class="cart-emblem">一键结算</button>
+      <label class="cart-select-all"><input id="selectCart" type="checkbox"> 全选</label>
       <button id="organizeCart" class="soft-button" aria-pressed="false">一键整理</button>
     </div>
-    <div id="cartSelection" class="cart-tools" hidden>
-      <button id="selectCart" class="soft-button">全选</button>
-      <button id="removeSelected" class="soft-button" disabled>移除所选</button>
-    </div>
-    <p id="cartMessage" class="feedback" role="status"></p>
     <div id="cartItems"></div>
+  </div>
+  <div id="cartFooter" class="cart-footer" hidden>
+    <p id="cartMessage" class="feedback" role="status"></p>
+    <div><span id="cartTotal"></span><button id="checkoutAll" class="cart-emblem" disabled>一键结算</button><button id="removeSelected" class="soft-button" hidden disabled>移除所选</button></div>
+  </div>
+</dialog>
+<dialog id="batchDialog" class="member-dialog" aria-labelledby="batchHeading">
+  <div class="dialog-header"><h2 id="batchHeading">本次抽取</h2><button id="closeBatch" aria-label="关闭抽取汇总">×</button></div>
+  <div class="member-content">
+    <p id="batchSummary" role="status"></p>
+    <ul id="batchItems"></ul>
+    <label id="batchShare" class="draw-share"><input id="batchConsent" type="checkbox"><span>匿名加入对应商品的抽取播报</span></label>
+    <p id="batchMessage" class="feedback" role="status"></p>
+    <button id="drawBatch" class="cart-emblem">一键抽取</button>
   </div>
 </dialog>
 <dialog id="productDialog" class="member-dialog" aria-labelledby="productHeading">
@@ -104,6 +114,6 @@
 <dialog id="rewardDialog" class="member-dialog" aria-labelledby="rewardTitle"><div class="dialog-header"><h2 id="rewardTitle">兑换领取码</h2><button id="closeReward" aria-label="关闭兑换码">×</button></div><div class="member-content ticket"><img id="rewardQr" width="200" height="200" alt="动态兑换二维码"><p id="rewardCode"></p><p id="rewardTicketStatus" role="status"></p></div></dialog>
 <dialog id="reminderDialog" class="member-dialog"><div class="dialog-header"><h2>我的开抢提醒</h2><button id="closeReminders" aria-label="关闭提醒">×</button></div><div class="member-content"><p>为当前所选的场次添加提醒。站内提醒需打开页面查看；微信提醒请在小程序会员中心授权。</p><button id="addReminder" class="soft-button">提醒我预约当前场次</button><button id="refreshReminders" class="soft-button">刷新提醒</button><p id="reminderMessage" role="status"></p><div id="myReminders"></div><div class="pagination"><button id="reminderPrev">上一页</button><span id="reminderPage"></span><button id="reminderNext">下一页</button></div></div></dialog>
 <dialog id="privacyDialog" class="rules-dialog"><div class="dialog-header"><h2>隐私与会员说明</h2><button id="closePrivacy" aria-label="关闭隐私说明">×</button></div><div id="privacyContent" class="rules-content" aria-live="polite" style="white-space:pre-wrap"></div></dialog>
-<script src="/app.js?v=20261212-shop16"></script><script src="/member.js?v=20261212-shop16"></script><script src="/mall.js?v=20261212-shop16"></script><script src="/reminders.js?v=20261212-shop16"></script>
-<script src="/storefront.js?v=20261212-shop16"></script>
+<script src="/app.js?v=20261213-shop17"></script><script src="/member.js?v=20261213-shop17"></script><script src="/mall.js?v=20261213-shop17"></script><script src="/reminders.js?v=20261213-shop17"></script>
+<script src="/storefront.js?v=20261213-shop17"></script>
 </body></html>
