@@ -62,8 +62,13 @@ def product_detail(key):
     if key not in PRODUCTS:
         raise PointsError("商品不存在", 404)
     title, description, cents, variants = PRODUCTS[key]
-    return dict(id=key, title=title, description=description, cents=cents, variants=variants,
-                image=f"/shop-art/{ART[key]}.webp", featured=key in FEATURED)
+    artwork = f"/shop-art/{ART[key]}"
+    return dict(id=key, title=title, description=description, cents=cents,
+                variants=[
+                    dict(name=variants[0], image=artwork + ".webp"),
+                    dict(name="月光白" if key == "bunny" else variants[1], image=artwork + "-light.webp"),
+                    dict(name="隐藏款", silhouette=artwork + "-outline.webp"),
+                ], image=artwork + ".webp", featured=key in FEATURED)
 
 
 def catalog(page=None):
@@ -78,7 +83,7 @@ def catalog(page=None):
 
 def owner_for(key):
     if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key):
-        raise PointsError("请先打开演示商城", 400)
+        raise PointsError("请先打开门店商品", 400)
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -86,6 +91,9 @@ def response(row):
     item = dict(row)
     item.pop("owner")
     item.pop("request_id")
+    result = item["variant"]
+    if result is not None:
+        item["variant_index"] = PRODUCTS[item["product"]][3].index(result)
     return item
 
 

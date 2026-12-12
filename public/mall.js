@@ -13,13 +13,13 @@ async function loadMall(){
     if(request!==mallRequest||code!==ticketCode)return;
     $('mallBalance').textContent=result.balance;mallPage=result.page;$('mallRewards').replaceChildren();$('mallOrders').replaceChildren();
     for(const reward of result.rewards){
-      const card=element('section',undefined,'reward-card');card.append(element('span',reward.kind==='gift'?'小小礼物':'现金券','reward-type'),element('h3',reward.title),element('p',reward.description),element('p',reward.store),element('strong',reward.cost+' 积分','pixel'));
+      const card=element('section',undefined,'reward-card');card.append(element('span',reward.kind==='gift'?'小小礼物':'现金券','reward-type'),element('h3',customerLabel(reward.title,'积分礼品')),element('p',reward.description),element('p',publicActivityLocation(reward.store)),element('strong',reward.cost+' 积分','pixel'));
       card.append(element('p','剩余 '+reward.stock+' 份'));
       const button=mallButton(!reward.stock?'暂时兑完啦':reward.cost>result.balance?'积分不足 · '+reward.cost+'积分':'确认兑换 · '+reward.cost+'积分',async()=>{const key='redeem:'+code+':'+reward.id;if(!redeemKeys.has(key)){const requestId=localStorage.getItem(key)||crypto.randomUUID();redeemKeys.set(key,requestId);localStorage.setItem(key,requestId);}await mallApi('mall/redeem',{code,reward:reward.id,requestId:redeemKeys.get(key)});redeemKeys.delete(key);localStorage.removeItem(key);},card);button.disabled=!reward.stock||reward.cost>result.balance;$('mallRewards').append(card);
     }
     if(!result.rewards.length)$('mallRewards').append(element('p','小礼物还在准备中，请稍后再来。','empty'));
     for(const order of result.orders){
-      const card=element('section',undefined,'reward-card');card.append(element('h3',order.title),element('p',order.store+' · '+order.cost+'积分'),element('p',order.description),element('p',timestamp(order.created)),element('strong',({pending:'待到店领取',fulfilled:'已领取',cancelled:'已取消，积分已退回'})[order.status]));
+      const card=element('section',undefined,'reward-card');card.append(element('h3',customerLabel(order.title,'积分兑换')),element('p',publicActivityLocation(order.store)+' · '+order.cost+'积分'),element('p',order.description),element('p',timestamp(order.created)),element('strong',({pending:'待到店领取',fulfilled:'已领取',cancelled:'已取消，积分已退回'})[order.status]));
       if(order.status==='pending'){
         mallButton('出示兑换码',async()=>showRewardTicket(order.code),card);
         mallButton('取消兑换并退回积分',async()=>mallApi('mall/cancel',{code,order:order.code}),card);

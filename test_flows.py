@@ -1,4 +1,6 @@
 import unittest, tempfile, time, os, threading, urllib.request, urllib.error, json, concurrent.futures, base64
+from pathlib import Path
+
 import server
 
 class Flows(unittest.TestCase):
@@ -48,6 +50,16 @@ class Flows(unittest.TestCase):
         self.assertEqual(len({item['image'] for item in catalog}),50)
         self.assertEqual(len({item['description'] for item in catalog}),50)
         self.assertEqual(sum(item['featured'] for item in catalog[:8]),4)
+        artwork = set()
+        for item in catalog:
+            regular, alternate, hidden = item['variants']
+            self.assertEqual(item['image'], regular['image'])
+            self.assertEqual(set(hidden), {'name', 'silhouette'})
+            self.assertEqual(hidden['name'], '隐藏款')
+            artwork.update((regular['image'], alternate['image'], hidden['silhouette']))
+        self.assertEqual(len(artwork), 150)
+        for asset in artwork:
+            self.assertTrue(Path('public' + asset).is_file(), asset)
         pages=[shop(f'catalog?page={i}')[1] for i in range(1,9)]
         self.assertEqual([len(page['items']) for page in pages],[8,8,8,8,8,8,2,0])
         self.assertEqual([item for page in pages for item in page['items']],catalog)
@@ -68,6 +80,7 @@ class Flows(unittest.TestCase):
             results=list(pool.map(lambda _:shop('draw',request),range(2)))
         self.assertEqual([r[0] for r in results],[200,200])
         self.assertTrue(results[0][1]['variant'])
+        self.assertIn(results[0][1]['variant_index'], (0, 1, 2))
         self.assertEqual(results[0][1],results[1][1])
         self.assertEqual(shop('orders')[1], [results[0][1]])
         with patch.dict(os.environ,{'APP_ENV':'production'}):

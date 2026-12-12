@@ -513,7 +513,7 @@ class Handler(SimpleHTTPRequestHandler):
                     'wechatConfigured':wechat.configured(),'privacyVersion':customer_auth.PRIVACY_VERSION,'reminderTemplateId':template,'smsConfigured':sms.configured(),'riskEnabled':os.environ.get('WECHAT_RISK_ENABLED')=='1'})
             if url.path in ('/api/demo-shop/catalog','/api/demo-shop/orders'):
                 if customer_auth.required() or wechat.configured():
-                    return self.reply({'error':'当前环境未开启演示商品'},404)
+                    return self.reply({'error':'门店商品暂未开放'},404)
                 if url.path.endswith('/catalog'):
                     product=query.get('product',[None])[0]
                     page=query.get('page',[None])[0]
@@ -718,7 +718,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(data,dict): raise ValueError()
             if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw'):
                 if customer_auth.required() or wechat.configured():
-                    return self.reply({'error':'当前环境未开启演示商品'},404)
+                    return self.reply({'error':'门店商品暂未开放'},404)
                 owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
                 with connect() as db:
                     db.execute('BEGIN IMMEDIATE')

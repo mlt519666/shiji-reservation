@@ -1,6 +1,7 @@
 const activityDialog = $('activityDialog');
 const mineDialog = $('mineDialog');
 const productDialog = $('productDialog');
+const cartDialog = $('cartDialog');
 let slide = 0;
 let rotationPaused = false;
 let swipe;
@@ -72,7 +73,7 @@ function renderSlide(animate = false) {
   } else banner.removeAttribute('src');
   $('heroKind').textContent = product ? '门店精选' : '门店快闪';
   $('heroTitle').textContent = product?.title || activity?.title || '把小小快乐装进口袋';
-  $('heroPlace').textContent = product ? yuan(product.cents) : (activity?.location || '免费预约，到店相见');
+  $('heroPlace').textContent = product ? yuan(product.cents) + ' / 抽' : (activity?.location || '免费预约，到店相见');
   $('heroCta').textContent = product ? '查看商品 ›' : '查看活动 ›';
   if (!animate) return;
   hero.classList.remove('is-rotating');
@@ -158,6 +159,70 @@ function photo(product, loading = 'lazy') {
   return image;
 }
 
+function drawPrice(cents) {
+  const price = element('span', undefined, 'shop-price draw-price');
+  price.append(element('strong', yuan(cents)), element('span', '每抽'));
+  return price;
+}
+
+const CART_KEY = 'shiji-cart';
+function cartItems() {
+  try {
+    return Object.values(JSON.parse(localStorage.getItem(CART_KEY) || '{}'));
+  } catch {
+    return [];
+  }
+}
+
+function updateCart(product, added) {
+  const entries = new Map(cartItems().map(item => [item.id, item]));
+  if (added) entries.set(product.id, {id:product.id, title:product.title, image:product.image, cents:product.cents});
+  else entries.delete(product.id);
+  localStorage.setItem(CART_KEY, JSON.stringify(Object.fromEntries(entries)));
+  renderCart();
+}
+
+function renderCart() {
+  const list = $('cartItems');
+  const items = cartItems();
+  $('cartCount').textContent = items.length ? ' · ' + items.length : '';
+  list.replaceChildren();
+  for (const item of items) {
+    const row = element('article', undefined, 'cart-item');
+    const info = element('div');
+    const pay = element('button', '去结算', 'soft-button');
+    const remove = element('button', '移除', 'soft-button');
+    pay.setAttribute('aria-label', '结算 ' + item.title);
+    remove.setAttribute('aria-label', '移除 ' + item.title);
+    pay.onclick = async () => {
+      pay.disabled = true;
+      $('cartMessage').textContent = '';
+      try {
+        const product = await shopApi('catalog?product=' + encodeURIComponent(item.id));
+        if (cartDialog.open && cartItems().some(entry => entry.id === item.id)) showProduct(product, null, true);
+      } catch (error) {
+        $('cartMessage').textContent = error.message;
+      } finally {
+        pay.disabled = false;
+      }
+    };
+    remove.onclick = () => updateCart(item, false);
+    info.append(element('strong', item.title), drawPrice(item.cents), pay, remove);
+    row.append(photo(item), info);
+    list.append(row);
+  }
+  if (!items.length) list.textContent = '购物车还是空的。';
+}
+function openCart() {
+  renderCart();
+  $('cartMessage').textContent = '';
+  if (!cartDialog.open) cartDialog.showModal();
+}
+$('openCart').onclick = $('mineCart').onclick = openCart;
+$('closeCart').onclick = () => cartDialog.close();
+window.addEventListener('storage', event => {if (event.key === CART_KEY) renderCart();});
+renderCart();
+
 let catalogPage = 1;
 let catalogLoading = false;
 let catalogFinished = false;
@@ -171,8 +236,10 @@ const catalogMarker = $('shopSentinel');
 function productCard(product) {
   shopProducts.set(product.id, product);
   const button = element('button', undefined, 'shop-item');
-  button.append(photo(product), element('strong', product.title),
-    element('small', product.description), element('span', yuan(product.cents), 'shop-price'));
+  const tag = element('span', '抽', 'draw-sticker');
+  tag.setAttribute('aria-hidden', 'true');
+  button.append(photo(product), tag, element('strong', product.title),
+    element('small', product.description), drawPrice(product.cents));
   button.onclick = () => showProduct(product);
   return button;
 }
@@ -219,45 +286,114 @@ $('shopBack').onclick = () => {
 };
 renderSlide();
 
-function showProduct(product, order = null) {
+function variantArtwork(variant, loading = 'lazy') {
+  if (variant.image) return photo({image:variant.image, title:variant.name}, loading);
+  const art = element('span', undefined, 'hidden-variant');
+  const silhouette = element('img');
+  silhouette.alt = '';
+  silhouette.src = variant.silhouette;
+  const mystery = element('b', '？');
+  mystery.setAttribute('aria-hidden', 'true');
+  art.append(silhouette, mystery);
+  return art;
+}
+
+function showProduct(product, order = null, checkout = false) {
+  if (productBusy) return;
   const content = $('productContent');
   activeProduct = product;
   $('productHeading').textContent = product.title;
   const image = photo(product, 'eager');
   image.classList.add('product-photo');
+  const art = element('div', undefined, 'product-art');
+  art.append(image);
+  const variants = element('div', undefined, 'variant-grid');
+  function selectVariant(index) {
+    art.replaceChildren(variantArtwork(product.variants[index], 'eager'));
+    variants.querySelectorAll('button').forEach((button, position) =>
+      button.setAttribute('aria-pressed', String(position === index)));
+  }
+  product.variants.forEach((variant, index) => {
+    const button = element('button');
+    button.setAttribute('aria-pressed', String(index === 0));
+    button.setAttribute('aria-label', variant.name);
+    button.append(variantArtwork(variant), element('span', variant.name));
+    button.onclick = () => selectVariant(index);
+    variants.append(button);
+  });
   const status = element('p', '', 'shop-status');
   status.setAttribute('role','status');
   const action = element('button', '', 'primary');
-  content.replaceChildren(image, element('p', product.description),
-    element('strong', yuan(order?.cents ?? product.cents), 'shop-price'),
-    element('p', '演示流程。每单随机获得 1 款，各款等概率。款式：' + product.variants.join('、') + '。'), status, action);
+  const add = element('button', '加入购物车', 'soft-button');
+  const actions = element('div', undefined, 'purchase-actions');
+  const goCart = element('button', '查看购物车', 'soft-button');
+  goCart.hidden = true;
+  goCart.onclick = () => {productDialog.close();openCart();};
+  const notice = element('p', '当前仅支持测试结算，不会扣款。', 'checkout-note');
+  actions.append(action, add);
+  content.replaceChildren(art, element('p', product.description), drawPrice(order?.cents ?? product.cents),
+    element('h3', '款式预览'), variants, element('p', '每抽获得 1 款，含隐藏款在内各款等概率。'),
+    notice, status, actions, goCart);
+  $('closeProduct').disabled = false;
+  add.onclick = () => {
+    try {
+      const alreadyAdded = cartItems().some(item => item.id === product.id);
+      if (!alreadyAdded) updateCart(product, true);
+      status.textContent = alreadyAdded ? '这件商品已在购物车。' : '已加入购物车，可以稍后结算。';
+      goCart.hidden = false;
+    } catch {
+      status.textContent = '购物车保存失败，请检查浏览器存储设置。';
+    }
+  };
   function render() {
-    action.textContent = !order ? '创建演示订单' : !order.paid_at ? '模拟支付' : !order.variant ? '抽取款式' : '已完成抽取';
-    action.disabled = productBusy || Boolean(order?.variant);
-    status.textContent = !order ? '' : order.variant ? '抽取结果：' + order.variant :
-      order.paid_at ? '支付校验通过，可以抽取' : '订单待支付';
+    add.hidden = Boolean(order) || checkout;
+    action.textContent = !checkout && !order ? '购买' :
+      !order?.paid_at ? '确认付款 · ' + yuan(order?.cents ?? product.cents) :
+      !order.variant ? '抽取款式' : '已完成抽取';
+    notice.hidden = (!checkout && !order) || Boolean(order?.paid_at);
+    if (order?.variant) {
+      selectVariant(order.variant_index);
+      status.textContent = '抽取结果：' + product.variants[order.variant_index].name;
+    } else if (order?.paid_at) {
+      status.textContent = '测试结算已确认，可以抽取。';
+    }
+    action.disabled = Boolean(order?.variant);
   }
   render();
   const requestKey = 'demo-shop-pending:' + product.id;
+  const directCheckout = !order;
   action.onclick = async () => {
     if (productBusy) return;
+    if (!order && !checkout) {
+      checkout = true;
+      goCart.hidden = true;
+      status.textContent = '';
+      render();
+      return;
+    }
     productBusy = true;
     action.disabled = true;
+    $('closeProduct').disabled = true;
     try {
+      const draw = Boolean(order?.paid_at);
       if (!order) {
         const requestId = localStorage.getItem(requestKey) || crypto.randomUUID();
         localStorage.setItem(requestKey, requestId);
         order = await shopApi('create',{product: product.id, requestId});
-        localStorage.removeItem(requestKey);
-      } else {
-        const step = order.paid_at ? 'draw' : 'simulate-payment';
-        order = await shopApi(step,{order: order.id});
+      }
+      if (draw) order = await shopApi('draw',{order: order.id});
+      else {
+        order = await shopApi('simulate-payment',{order: order.id});
+        if (directCheckout) localStorage.removeItem(requestKey);
+        if (cartItems().some(item => item.id === product.id)) updateCart(product, false);
       }
       render();
     } catch (error) {
+      render();
       status.textContent = error.message;
     } finally {
       productBusy = false;
+      $('closeProduct').disabled = false;
       action.disabled = Boolean(order?.variant);
       if (activeProduct === product && mineDialog.open && mineSection === 'orders') loadMine('orders');
     }
@@ -265,6 +401,7 @@ function showProduct(product, order = null) {
   if (!productDialog.open) productDialog.showModal();
 }
 $('closeProduct').onclick = () => productDialog.close();
+productDialog.addEventListener('cancel', event => {if (productBusy) event.preventDefault();});
 
 let mineSection = 'bookings';
 function mineRow(title, description, label, handler) {
@@ -295,7 +432,7 @@ async function loadMine(section) {
   const content = $('mineContent');
   const identity = $('user').value.trim();
   content.replaceChildren();
-  $('mineIdentity').textContent = localStorage.getItem('display-nickname') || identity || '本地体验';
+  $('mineIdentity').textContent = localStorage.getItem('display-nickname') || identity || '访客';
   $('mineSettings').hidden = section !== 'settings';
   mineDialog.querySelectorAll('[data-mine]').forEach(button =>
     button.setAttribute('aria-pressed',String(button.dataset.mine === section)));
@@ -310,7 +447,7 @@ async function loadMine(section) {
         openMember();
       }));
     }
-    if (!content.children.length) content.textContent = '本机当前体验身份暂无预约。';
+    if (!content.children.length) content.textContent = '当前昵称暂无预约记录。';
     return;
   }
   const code = personalTicket();
@@ -330,8 +467,8 @@ async function loadMine(section) {
     const [demoOrders, redeemed] = await Promise.allSettled([checkout, redemption]);
     if (request !== mineRequest || identity !== $('user').value.trim() || !mineDialog.open) return;
     for (const order of demoOrders.value || []) {
-      const status = order.variant ? '已抽取 · ' + order.variant : order.paid_at ? '待抽取' : '待模拟支付';
-      content.append(mineRow(order.title, '演示订单 · ' + yuan(order.cents) + ' · ' + status,
+      const status = order.variant ? '已抽取' : order.paid_at ? '待抽取' : '待付款';
+      content.append(mineRow(order.title, yuan(order.cents) + ' · ' + status,
         '查看订单', async () => {
           try {
             const product = shopProducts.get(order.product) ||
@@ -345,7 +482,7 @@ async function loadMine(section) {
     for (const order of redeemed.value?.orders || []) {
       if (section === 'coupons' && (order.kind !== 'voucher' || order.status !== 'fulfilled')) continue;
       const status = {pending:'待领取', fulfilled:'已领取',cancelled:'已取消'}[order.status];
-      content.append(mineRow(order.title,'积分兑换 · ' + status + ' · ' + order.store));
+      content.append(mineRow(customerLabel(order.title,'积分兑换'),'积分兑换 · ' + status + ' · ' + publicActivityLocation(order.store)));
     }
     if (demoOrders.status === 'rejected' || redeemed.status === 'rejected') {
       content.append(element('p','部分记录加载失败，请重新打开查看。'));
@@ -375,7 +512,7 @@ $('mineSettings').onsubmit = event => {
   event.preventDefault();
   const name = $('displayNickname').value.trim();
   localStorage.setItem('display-nickname',name);
-  $('mineIdentity').textContent = name || $('user').value.trim() || '本地体验';
+  $('mineIdentity').textContent = name || $('user').value.trim() || '访客';
   $('mineContent').textContent = '本机昵称已保存';
 };
 loadCatalog();

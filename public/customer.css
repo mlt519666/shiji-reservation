@@ -130,3 +130,71 @@
   #openReminders .quick-icon::after{animation-delay:.7s}
   @keyframes quick-sheen{0%,68%{left:-65%}88%,100%{left:130%}}
 }
+
+.shop-item{position:relative;grid-template-rows:auto auto 1fr auto}
+.draw-sticker{
+  position:absolute;right:13px;top:13px;display:grid;place-items:center;width:36px;height:34px;
+  border:2px solid white;border-radius:11px 12px 9px 12px;transform:rotate(9deg);
+  background:linear-gradient(148deg,#e4fafc,#8ed9ef 45%,#c5f4ff 54%,#73b2e2);
+  color:#153c75;font:23px/1 Pixel,"Microsoft YaHei",sans-serif;box-shadow:0 3px 0 #5279b1,0 4px 9px #224c7866;
+}
+.draw-price{
+  justify-self:start;display:inline-flex;align-items:center;gap:5px;width:max-content;max-width:100%;
+  padding:5px 8px;border:1px solid #9cbff2;border-radius:10px;color:#133b83;
+  background:linear-gradient(112deg,#ecf8ff,#baddff 59%,#ebf7ff 72%);
+  box-shadow:inset 0 1px 0 #fff,0 2px 0 #b8d1f6;line-height:1.15;
+}
+.draw-price strong,.shop-item .draw-price strong{font:clamp(18px,5.5vw,24px)/1 Pixel,"Microsoft YaHei",sans-serif}
+.draw-price>span{font:700 10px/1.2 "Microsoft YaHei",sans-serif;white-space:nowrap}
+.shop-section .cart-link{padding:6px 12px;color:#1f568a;white-space:nowrap}
+.product-art{width:min(100%,240px);margin:auto;aspect-ratio:1}
+.variant-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.variant-grid button{display:grid;gap:5px;align-content:start;min-width:0;padding:4px;border:1px solid #c8ddf2;border-radius:10px;background:#fff;color:#254c79;font-size:11px}
+.variant-grid button[aria-pressed=true]{outline:2px solid #407ec9;outline-offset:1px}
+.variant-grid .shop-photo,.variant-grid .hidden-variant{border-radius:6px}
+.hidden-variant{display:grid;place-items:center;position:relative;width:100%;aspect-ratio:1;border-radius:11px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#e0f5ff,#b3ccef)}
+.hidden-variant img{width:100%;height:100%;object-fit:contain}
+.hidden-variant b{position:absolute;color:#fff;font:clamp(18px,5vw,32px)/1 Pixel,sans-serif;text-shadow:1px 2px #294266}
+.purchase-actions{display:flex;gap:9px;margin:12px 0}
+.purchase-actions button{flex:1;min-height:44px;margin:0;padding:9px 6px}
+.purchase-actions .soft-button{border:1px solid #b8d6f2}
+.checkout-note{color:#254f79;background:#e7f1fd;border-radius:10px;padding:9px 12px}
+.shop-status:empty,#cartMessage:empty{display:none}
+.cart-item{display:grid;grid-template-columns:66px minmax(0,1fr);gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid #cbdff2}
+.cart-item strong:first-child{display:block;margin-bottom:5px}
+.cart-item .soft-button{margin:8px 6px 0 0}
+
+.tab-bar{
+  isolation:isolate;border:0;backdrop-filter:none;background:none;
+  padding:0 6px max(9px,env(safe-area-inset-bottom));min-height:72px;
+}
+.tab-bar::before,.tab-bar::after{
+  content:"";position:absolute;z-index:-1;pointer-events:none;inset:12px 0 0;
+  border-top:2px solid #fdfdff;border-radius:45% 58% 0 0/26px 31px 0 0;
+  background:linear-gradient(110deg,#d5eaff 2%,#fff 24%,#e2eefc 53%,#c1ddf8 84%,#f4fbff);
+  box-shadow:0 -4px 0 #b0caeb9c,0 -8px 18px #5e8cbc26;
+}
+.tab-bar::after{inset:19px 0 0;border:0;border-radius:65% 35% 0 0/22px 19px 0 0;box-shadow:none;background:linear-gradient(156deg,#fff4,#fff9 56%,#e7f1fd55)}
+.tab-bar button{gap:4px;color:#183f78;justify-content:end;position:relative;min-height:54px;line-height:1.1}
+.tab-bar button strong{font:clamp(12px,3.55vw,16px)/1.15 Pixel,"Microsoft YaHei",sans-serif;text-shadow:0 1px #fff,1px 2px #aac8ec}
+.tab-bar button:nth-child(1){margin-bottom:2px}
+.tab-bar button:nth-child(2){margin-bottom:10px}
+.tab-bar button:nth-child(3){margin-bottom:4px}
+.tab-bar .dock-icon{
+  display:grid;place-items:center;position:relative;width:35px;height:31px;border:1px solid #89add5;
+  border-radius:11px;color:#23528e;background:linear-gradient(146deg,#fff 12%,#bcd9f3 42%,#edfaff 53%,#85afd9);
+  box-shadow:0 3px 0 #7697bf,0 4px 7px #395f8638,inset 0 1px 0 #fff;
+}
+.tab-bar .code{
+  width:46px;height:39px;border:2px solid #e9f7ff;color:white;
+  background:linear-gradient(148deg,#81d5ff,#316ed0 51%,#5297dd 62%,#174481);
+  box-shadow:0 3px 0 #42659d,0 5px 9px #1b568a55,inset 0 1px 0 #fff9;
+}
+.dock-icon i{display:block;position:relative;width:17px;height:16px;filter:drop-shadow(0 1px #fff7)}
+.dock-icon.ticket i{border:2px solid currentColor;border-radius:4px;transform:rotate(-12deg);background:linear-gradient(90deg,transparent 60%,currentColor 61% 70%,transparent 71%)}
+.dock-icon.code i{width:19px;height:19px;border:2px solid currentColor;border-radius:3px;background:repeating-linear-gradient(90deg,transparent 0 4px,currentColor 4px 5px),repeating-linear-gradient(0deg,transparent 0 4px,currentColor 4px 5px)}
+.dock-icon.star i{clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);background:currentColor}
+.dock-icon.profile i{width:17px;height:17px;border:2px solid currentColor;border-radius:50%;background:radial-gradient(circle at 4px 4px,currentColor 1px,transparent 1.5px),radial-gradient(circle at 9px 4px,currentColor 1px,transparent 1.5px)}
+.dock-icon.profile i::after{content:"";position:absolute;bottom:2px;left:3px;width:7px;height:4px;border-bottom:1px solid currentColor;border-radius:50%}
+.tab-bar button:active .dock-icon{translate:0 2px}
+.app-shell{padding-bottom:106px}
