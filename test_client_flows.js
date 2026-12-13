@@ -9,23 +9,26 @@ function page(file,wx,app={authHeader:()=>({}),globalData:{baseUrl:'http://local
  const verify=page('miniprogram/pages/verify/index.js',wx);verify.actor={name:'old'};verify.data.staff='old';verify.request=async()=>{throw Error('凭证无效')};await verify.login();assert.equal(verify.actor,null);assert.equal(verify.data.staff,'');assert.equal(verify.data.busy,false);
  verify.actor={name:'A'};store.pendingVerification=[{id:'x',owner:'A'},{id:'x',owner:'B'}];verify.removePending({currentTarget:{dataset:{id:'x'}}});assert.deepEqual(store.pendingVerification,[{id:'x',owner:'B'}]);assert.match(verify.data.result,/未改变服务端/);
  const routes=[];
- const router={reLaunch:r=>routes.push(r.url),navigateTo:r=>routes.push(r.url),redirectTo:r=>routes.push(r.url)};
+ const router={...wx,reLaunch:r=>routes.push(r.url),navigateTo:r=>routes.push(r.url),redirectTo:r=>routes.push(r.url)};
  const app={globalData:{staffSession:null,adminWebUrl:''},authHeader:()=>({}),
-   staffRequest:async(path,data,token)=>{
-     assert.equal(path,'staff/me');
-     if(token==='invalid')throw Error('工作人员凭证无效');
-     return {actor:{name:'只读值班',role:'readonly'}};
+   request:async()=>({token:'customer',user:'acct:x'}),
+   staffRequest:async(path,data)=>{
+     if(path==='staff/logout')return {ok:true};
+     if(data?.password==='invalid')throw Error('凭证无效');
+     return {token:'issued',actor:{name:'只读值班',role:'readonly'}};
    }};
  const login=page('miniprogram/pages/login/index.js',router,app);
- login.data.config={authMode:'wechat',wechatConfigured:true};
- await login.enterCustomer();
- assert.match(login.data.message,/隐私说明/);
- login.credential({detail:{value:'invalid'}});
- await login.enterStaff();
+ login.data.config={privacyVersion:'current'};
+ login.data.register=true;
+ const submit=password=>({detail:{value:{username:'username',password}}});
+ await login.authenticate(submit('123456'));
+ assert.match(login.data.message,/隐私与会员说明/);
+ login.data.mode='staff';
+ login.data.register=false;
+ await login.authenticate(submit('invalid'));
  assert.equal(app.globalData.staffSession,null);
  assert.equal(routes.length,0);
- login.credential({detail:{value:'example-credential'}});
- await login.enterStaff();
+ await login.authenticate(submit('example-password'));
  assert.equal(routes.at(-1),'/pages/staff/index');
  const staff=page('miniprogram/pages/staff/index.js',router,app);
  await staff.onShow();
@@ -35,11 +38,11 @@ function page(file,wx,app={authHeader:()=>({}),globalData:{baseUrl:'http://local
  const restricted=page('miniprogram/pages/verify/index.js',router,app);
  restricted.onLoad();
  assert.equal(routes.at(-1),'/pages/staff/index');
- staff.switchIdentity();
+ await staff.switchIdentity();
  assert.equal(app.globalData.staffSession,null);
  assert.equal(routes.at(-1),'/pages/login/index');
- login.data.config={authMode:'demo'};
- await login.enterCustomer();
+ login.data.mode='customer';
+ await login.authenticate(submit('123456'));
  assert.equal(routes.at(-1),'/pages/index/index');
  console.log('PASS: role login and navigation, QR HTTP failure, storage failure, hidden response, and owner-scoped queue removal');
 })().catch(error=>{console.error(error);process.exitCode=1});

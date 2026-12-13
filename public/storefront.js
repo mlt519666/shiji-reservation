@@ -2,8 +2,9 @@ const activityDialog = $('activityDialog');
 const mineDialog = $('mineDialog');
 const productDialog = $('productDialog');
 const cartDialog = $('cartDialog');
-$('leaveShop').onclick = () => {
-  sessionStorage.removeItem('shiji-shop-entry');
+$('leaveShop').onclick = async () => {
+  try { await customerFetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); } catch {}
+  sessionStorage.removeItem('shiji-account');
   location.replace('/');
 };
 const startup = $('startup');
@@ -164,21 +165,12 @@ setInterval(() => {
   turnHero(1);
 }, 5000);
 
-function shopKey() {
-  let key = localStorage.getItem('demo-shop-key');
-  if (!key) {
-    key = Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('');
-    localStorage.setItem('demo-shop-key',key);
-  }
-  return key;
-}
-
 async function shopApi(path, data) {
-  const headers = /^(catalog|feed)(?:\?|$)/.test(path) ? {} : {'X-Demo-Shop-Key': shopKey()};
+  const headers = {};
   if (data) headers['Content-Type'] = 'application/json';
   let result;
   try {
-    result = await fetch('/api/demo-shop/' + path, {
+    result = await customerFetch('/api/demo-shop/' + path, {
       method: data ? 'POST' : 'GET', headers,
       body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(20000)
     });
@@ -195,7 +187,7 @@ async function shopApi(path, data) {
   return payload;
 }
 
-const SHIPPING_KEY = 'shiji-shipping-address';
+const SHIPPING_KEY = customerKey('shiji-shipping-address');
 const shippingDialog = $('shippingDialog');
 const shippingForm = $('shippingForm');
 let savedShipping = null;
@@ -291,7 +283,7 @@ function drawPrice(cents) {
   return price;
 }
 
-const CART_KEY = 'shiji-cart';
+const CART_KEY = customerKey('shiji-cart');
 let organizingCart = false;
 let checkoutQuote = null;
 let cartBusy = false;
@@ -314,7 +306,7 @@ function updateCart(product, added) {
 }
 
 function pendingShopRequest(id) {
-  const key = 'demo-shop-pending:' + id;
+  const key = customerKey('shop-pending:' + id);
   const request = localStorage.getItem(key) || crypto.randomUUID();
   localStorage.setItem(key, request);
   return request;
@@ -325,7 +317,7 @@ function updateCartControls(items) {
   $('cartFooter').hidden = !items.length;
   $('cartTotal').replaceChildren('已选 ' + selected.length + ' 件 · ',
     element('strong', yuan(selected.reduce((sum,item) => sum + item.cents,0)), 'money-amount'));
-  $('checkoutAll').textContent = checkoutQuote ? '确认测试付款' : '一键结算';
+  $('checkoutAll').textContent = checkoutQuote ? '确认订单' : '一键结算';
   $('checkoutAll').hidden = organizingCart;
   $('checkoutAll').disabled = cartBusy || !selected.length || Boolean(checkoutQuote && !savedShipping);
   const shipping = $('cartShipping');
@@ -431,7 +423,7 @@ $('checkoutAll').onclick = async () => {
   if (!checkoutQuote) {
     checkoutQuote = cartItems().filter(item => cartSelection.has(item.id));
     if (!checkoutQuote.length) {checkoutQuote = null;return;}
-    $('cartMessage').textContent = '本次结算 ' + checkoutQuote.length + ' 件。仅测试结算，不会扣款。';
+    $('cartMessage').textContent = '本次结算 ' + checkoutQuote.length + ' 件。线上支付未开通，本次不扣款。';
     renderCart();
     return;
   }
@@ -445,7 +437,7 @@ $('checkoutAll').onclick = async () => {
     const settled = new Set(items.map(item => item.product));
     const left = cartItems().filter(item => !settled.has(item.id));
     localStorage.setItem(CART_KEY, JSON.stringify(Object.fromEntries(left.map(item => [item.id,item]))));
-    items.forEach(item => localStorage.removeItem('demo-shop-pending:' + item.product));
+    items.forEach(item => localStorage.removeItem(customerKey('shop-pending:' + item.product)));
     checkoutQuote = null;
     cartDialog.close();
     openBatch(orders);
@@ -705,7 +697,7 @@ function showProduct(product, order = null, checkout = false) {
   const consent = element('input');
   consent.type = 'checkbox';
   share.append(consent, element('span','匿名加入本商品的抽取播报'));
-  const notice = element('p', '当前仅支持测试结算，不会扣款。', 'checkout-note');
+  const notice = element('p', '线上支付未开通，本次不扣款。', 'checkout-note');
   const shipping = element('section', undefined, 'shipping-card');
   actions.append(action, add);
   content.replaceChildren(feed, art, element('p', product.description, 'product-description'), drawPrice(order?.cents ?? product.cents),
@@ -727,7 +719,7 @@ function showProduct(product, order = null, checkout = false) {
     add.hidden = Boolean(order) || checkout;
     const awaitingPayment = (checkout || Boolean(order)) && !order?.paid_at;
     if (awaitingPayment) {
-      action.replaceChildren('确认测试付款 · ', element('strong', yuan(order?.cents ?? product.cents), 'money-amount'));
+      action.replaceChildren('确认订单 · ', element('strong', yuan(order?.cents ?? product.cents), 'money-amount'));
     } else {
       action.textContent = !order ? '购买' : !order.variant ? '抽取款式' : '已完成抽取';
     }
@@ -741,12 +733,12 @@ function showProduct(product, order = null, checkout = false) {
       selectVariant(order.variant_index);
       status.textContent = '抽取结果：' + product.variants[order.variant_index].name;
     } else if (order?.paid_at) {
-      status.textContent = '测试结算已确认，可以抽取。';
+      status.textContent = '订单已确认，可以查看款式结果。';
     }
     action.disabled = Boolean(order?.variant || (awaitingPayment && !savedShipping));
   }
   render();
-  const requestKey = 'demo-shop-pending:' + product.id;
+  const requestKey = customerKey('shop-pending:' + product.id);
   const directCheckout = !order;
   action.onclick = async () => {
     if (productBusy) return;
@@ -809,17 +801,11 @@ function mineRow(title, description, label, handler) {
   }
   return row;
 }
-function demoBookings() {
-  const user = $('user').value.trim();
-  if (!user) return [];
-  return availableSessions.filter(item => localStorage.getItem('ticket:' + item.id + ':' + user));
+function personalBookings() {
+  return Array.from(accountBookings.values());
 }
 function personalTicket() {
-  if (ticketCode) return ticketCode;
-  const user = $('user').value.trim();
-  const last = localStorage.getItem('booking-last-session:' + user);
-  return (last && localStorage.getItem('ticket:' + last + ':' + user)) ||
-    demoBookings().map(item => localStorage.getItem('ticket:' + item.id + ':' + user))[0] || '';
+  return ticketCode || personalBookings()[0]?.code || '';
 }
 async function loadMine(section) {
   mineSection = section;
@@ -831,30 +817,29 @@ async function loadMine(section) {
   heading.textContent = ({bookings:'我的预约',orders:'我的订单',coupons:'我的优惠券',settings:'设置'})[section] || '';
   heading.hidden = !heading.textContent;
   content.dataset.section = section || '';
-  $('mineIdentity').textContent = localStorage.getItem('display-nickname') || identity || '访客';
-  let id = localStorage.getItem('shiji-display-id');
-  if (!id) {
-    id = 'SJ-' + crypto.randomUUID().slice(0,8).toUpperCase();
-    localStorage.setItem('shiji-display-id', id);
-  }
-  $('mineId').textContent = id;
+  $('mineIdentity').textContent = localStorage.getItem(customerKey('display-nickname')) || identity || '访客';
+  $('mineId').textContent = webAccount.user.slice(-10).toUpperCase();
   $('mineSettings').hidden = section !== 'settings';
   mineDialog.querySelectorAll('[data-mine]').forEach(button =>
     button.setAttribute('aria-pressed',String(button.dataset.mine === section)));
   if (!section) return;
   if (section === 'settings') {
-    $('displayNickname').value = localStorage.getItem('display-nickname') || '';
+    $('displayNickname').value = localStorage.getItem(customerKey('display-nickname')) || '';
     $('mineSettingsStatus').textContent = '';
     return;
   }
   if (section === 'bookings') {
-    for (const item of demoBookings()) {
+    try {await refreshBookings();} catch (error) {if(request===mineRequest)content.textContent=error.message;return;}
+    if (request!==mineRequest) return;
+    for (const item of personalBookings()) {
       content.append(mineRow(item.title, item.location + (item.visit_start ? ' · ' + formatEventTime(item.visit_start) : ''), '查看入场凭证', () => {
-        if (item.id !== selected) chooseSession(item.id);
+        if (availableSessions.some(session=>session.id===item.session)) chooseSession(item.session);
+        ticketCode=item.code;
+        $('code').textContent=ticketCode;
         openMember();
       }));
     }
-    if (!content.children.length) content.textContent = '当前昵称暂无预约记录。';
+    if (!content.children.length) content.textContent = '当前账号暂无预约记录。';
     return;
   }
   const code = personalTicket();
@@ -921,8 +906,8 @@ mineDialog.querySelectorAll('[data-mine]').forEach(button => {
     if (section === 'member' || section === 'points') {
       const code = personalTicket();
       if (!ticketCode && code) {
-        const booking = demoBookings().find(item => localStorage.getItem('ticket:' + item.id + ':' + $('user').value.trim()) === code);
-        if (booking && booking.id !== selected) chooseSession(booking.id);
+        const booking = personalBookings().find(item => item.code === code);
+        if (booking && booking.session !== selected) chooseSession(booking.session);
       }
       openMember();
       if (section === 'points') showPointsHistory(true);
@@ -932,7 +917,8 @@ mineDialog.querySelectorAll('[data-mine]').forEach(button => {
 $('mineSettings').onsubmit = event => {
   event.preventDefault();
   const name = $('displayNickname').value.trim();
-  localStorage.setItem('display-nickname',name);
+  localStorage.setItem(customerKey('display-nickname'),name);
+  $('user').value=bookingNickname();
   $('mineIdentity').textContent = name || $('user').value.trim() || '访客';
   $('mineSettingsStatus').textContent = '本机昵称已保存';
 };

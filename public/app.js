@@ -11,7 +11,27 @@ const activityArtwork = '/ui-art/popup-collectors.webp';
 $('eventBanner').onerror = () => {
   if ($('eventBanner').getAttribute('src') !== activityArtwork) $('eventBanner').src = activityArtwork;
 };
-$('user').value=localStorage.getItem('demoUser')||'';
+const accountBookings = new Map();
+function bookingNickname() {
+  return localStorage.getItem(customerKey('display-nickname')) || webAccount?.nickname || '';
+}
+$('user').value=bookingNickname();
+$('user').readOnly=true;
+
+async function refreshBookings() {
+  if (!webAccount) return;
+  const next = new Map();
+  for (let page=1; ; page++) {
+    const response = await customerFetch('/api/my-bookings?page='+page,{signal:AbortSignal.timeout(12000)});
+    if (!response.ok) throw Error('预约记录暂时无法加载');
+    const {items,total,size} = await response.json();
+    for (const item of items) next.set(item.session,item);
+    if (page * size >= total || !items.length) break;
+  }
+  for (const [session,booking] of accountBookings) if (!next.has(session)) next.set(session,booking);
+  accountBookings.clear();
+  for (const [session,booking] of next) accountBookings.set(session,booking);
+}
 const eventDate = new Intl.DateTimeFormat('zh-CN', {
   timeZone:'Asia/Shanghai', year:'numeric', month:'long', day:'numeric', weekday:'short', hour:'2-digit', minute:'2-digit',
 });
@@ -77,7 +97,7 @@ async function sync() {
   const requested = selected;
   try {
     const start = Date.now();
-    const response = await fetch('/api/status?session=' + requested, {signal:AbortSignal.timeout(12000)});
+    const response = await customerFetch('/api/status?session=' + requested, {signal:AbortSignal.timeout(12000)});
     if (!response.ok) throw Error('同步失败');
     const next = await response.json();
     if (requested !== selected) return;
@@ -137,15 +157,14 @@ $('reserve').onclick = async () => {
   $('user').disabled = true;
   render();
   try {
-    const response = await fetch('/api/reserve', {
+    const response = await customerFetch('/api/reserve', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({user, session:selected}), signal:AbortSignal.timeout(12000),
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) throw Error(data?.error || '暂时无法预约，请稍后重试。');
-    localStorage.setItem('demoUser', user);
-    localStorage.setItem('booking-last-session:' + user, String(selected));
-    localStorage.setItem('ticket:' + selected + ':' + user, data.code);
+    const item=availableSessions.find(session=>session.id===selected);
+    accountBookings.set(selected,{...item,session:selected,code:data.code,status:data.status});
     recoverTicket();
     $('message').textContent = data.status === 'verified' ? '此凭证已核销' :
       data.alreadyReserved ? '本场已预约' : '预约成功';
@@ -162,10 +181,10 @@ $('reserve').onclick = async () => {
 setInterval(render,100);
 setInterval(()=>{if(!document.hidden && $('activityDialog').open)sync();},500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && $('activityDialog').open)sync();});
-async function refreshTicket(){if(!ticketCode||!$('memberDialog').open)return;const code=ticketCode,request=++ticketRequest;try{const r=await fetch('/api/ticket?code='+encodeURIComponent(code),{signal:AbortSignal.timeout(12000)});const t=await r.json();if(code!==ticketCode||request!==ticketRequest||!$('memberDialog').open)return;if(!r.ok)throw Error(t.error);$('qr').src=t.image;$('ticketStatus').textContent=t.status==='verified'?'已核销':'二维码每15秒刷新，到店扫码';}catch(e){if(code!==ticketCode||request!==ticketRequest)return;$('qr').removeAttribute('src');$('ticketStatus').textContent='二维码更新失败，请检查网络后重试';}}
+async function refreshTicket(){if(!ticketCode||!$('memberDialog').open)return;const code=ticketCode,request=++ticketRequest;try{const r=await customerFetch('/api/ticket?code='+encodeURIComponent(code),{signal:AbortSignal.timeout(12000)});const t=await r.json();if(code!==ticketCode||request!==ticketRequest||!$('memberDialog').open)return;if(!r.ok)throw Error(t.error);$('qr').src=t.image;$('ticketStatus').textContent=t.status==='verified'?'已核销':'二维码每15秒刷新，到店扫码';}catch(e){if(code!==ticketCode||request!==ticketRequest)return;$('qr').removeAttribute('src');$('ticketStatus').textContent='二维码更新失败，请检查网络后重试';}}
 async function sessions() {
   try {
-    const response = await fetch('/api/sessions', {signal:AbortSignal.timeout(12000)});
+    const response = await customerFetch('/api/sessions', {signal:AbortSignal.timeout(12000)});
     const items = await response.json();
     if (!response.ok || !Array.isArray(items)) throw Error('场次加载失败');
     const venues = new Map();
@@ -192,6 +211,8 @@ async function sessions() {
     }
     const saved = Number(localStorage.getItem('selectedSession'));
     chooseSession(items.some(item => item.id === saved) ? saved : items[0].id);
+    await refreshBookings().catch(()=>{});
+    recoverTicket();
   } catch {
     $('title').textContent = '场次加载失败';
     $('message').textContent = '请检查连接后刷新页面';
@@ -202,7 +223,7 @@ setInterval(refreshTicket, 15000);
 const sessionsReady = sessions();
 
 function recoverTicket() {
-  ticketCode = localStorage.getItem('ticket:' + selected + ':' + $('user').value.trim()) || '';
+  ticketCode = accountBookings.get(selected)?.code || '';
   $('ticket').hidden = !ticketCode;
   if (ticketCode) {
     $('code').textContent = ticketCode;

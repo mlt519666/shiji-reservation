@@ -403,6 +403,21 @@
 .entry-panel input {font-size:16px;color:#213b61;border-color:#b7cfea}
 .entry-panel p {margin:8px 0;color:#37506f;font-size:13px}
 #entryMessage {color:#86334e}
+.entry-panel form > label:not(:first-child),#staffInviteField {margin-top:12px}
+.password-field {position:relative}
+.entry-panel .password-field input {padding-right:48px}
+.entry-panel .password-eye {
+  position:absolute;top:50%;right:5px;transform:translateY(-50%);
+  width:40px;height:36px;display:grid;place-items:center;background:transparent;color:#335783;border-radius:8px;
+}
+.password-eye::before {content:"";width:17px;height:17px;border:2px solid currentColor;border-radius:66% 8%;transform:rotate(45deg)}
+.password-eye::after {content:"";position:absolute;width:6px;height:6px;background:currentColor;border-radius:50%}
+.password-eye[aria-pressed="true"]::after {height:2px;width:25px;border-radius:2px;transform:rotate(-45deg)}
+.entry-link {padding:8px 0;background:transparent;color:#284f93;text-decoration:underline}
+#entryConsent {margin-top:10px}
+.entry-panel .entry-consent-label {display:flex;align-items:center;gap:7px;font-weight:400}
+.entry-consent-label input {width:auto}
+#entryPrivacyText {white-space:pre-wrap}
 #entryMessage:empty {display:none}
 .mine-grid .dock-icon{
   width:34px;height:32px;color:var(--tile-ink);border-color:var(--tile-depth);overflow:hidden;

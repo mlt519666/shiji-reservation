@@ -1,7 +1,7 @@
 let reminderPage=1,reminderBusy=false,reminderRequest=0;
 const reminderLabels={scheduled:'等待提醒',blocked:'微信发送未接通',sending:'发送中',sent:'已提醒',cancelled:'已取消',expired:'已过期',failed:'发送失败',unknown:'结果待核对'};
 async function reminderApi(path,data){
- const response=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)})
+ const response=await customerFetch('/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)})
    .catch(()=>{throw Error('连接超时或已断开，请稍后重试。');});
  const result=await response.json().catch(()=>null);
  if(!response.ok||!result)throw Error(result?.error||'服务暂时无法响应，请稍后重试。');
@@ -43,4 +43,3 @@ $('openPrivacy').onclick = async () => {
   }
 };
 $('closePrivacy').onclick=()=>$('privacyDialog').close();
-reminderApi('client-config').then(config=>{if(config.authMode==='wechat'){$('user').disabled=true;$('reserve').hidden=true;$('addReminder').disabled=true;$('message').textContent='请通过微信小程序登录后预约；网页仅展示活动。';}}).catch(()=>{});

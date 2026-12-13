@@ -12,3 +12,5 @@ page {background:#edf5ff;color:#203b68}
 .consent,.hint,.message {font-size:26rpx;margin-top:16rpx}
 .link {color:#24568e;background:transparent;margin:0;font-size:26rpx}
 .message {color:#8f3048}
+.password-line {display:flex;align-items:center;gap:10rpx;margin-top:13rpx}
+.password-line .input {flex:1}

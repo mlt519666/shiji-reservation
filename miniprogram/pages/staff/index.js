@@ -36,8 +36,11 @@ Page({
     const {adminWebUrl,baseUrl} = getApp().globalData;
     wx.setClipboardData({data:adminWebUrl || baseUrl.replace(/\/$/,'')+'/admin.html'});
   },
-  switchIdentity() {
-    getApp().globalData.staffSession = null;
+  async switchIdentity() {
+    const app=getApp();
+    const session=app.globalData.staffSession;
+    app.globalData.staffSession = null;
+    if (session) await app.staffRequest('staff/logout',{},session.token).catch(()=>{});
     wx.reLaunch({url:'/pages/login/index'});
   },
 });

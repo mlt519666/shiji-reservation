@@ -106,7 +106,7 @@ function clearStaffWorkspace() {
   stopScan();
 }
 $('token').addEventListener('input',clearStaffWorkspace);
-$('adminLogout').onclick=()=>{$('token').value='';clearStaffWorkspace();location.replace('/');};
+$('adminLogout').onclick=async()=>{try{await api('staff/logout',{});}catch{}$('token').value='';clearStaffWorkspace();location.replace('/');};
 function inputTime(value){return value?new Date(value-new Date().getTimezoneOffset()*60000).toISOString().slice(0,19):'';}
 function fill(){const s=sessionItems.find(s=>s.id===selected);if(!s)return;for(const key of ['title','location','capacity','notes','held','banner'])$(key).value=s[key]??'';$('visit_start').value=inputTime(s.visit_start);$('visit_end').value=inputTime(s.visit_end);$('starts').value=inputTime(s.starts);$('ends').value=inputTime(s.ends);$('paused').checked=!!s.paused;$('draft').checked=!!s.draft;$('bannerPreview').hidden=!s.banner;if(s.banner)$('bannerPreview').src=s.banner;}
 let loadVersion=0;

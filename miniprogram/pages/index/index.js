@@ -1,11 +1,12 @@
 Page({
-  data: {sessions: [], selected: 0, title: '拾集快闪预约', remaining: '—', button: '同步中', disabled: true, authMode:'demo',nickname:'',user: '', code: '', qr: '', booking: false, message: ''},
+  data: {sessions: [], selected: 0, title: '拾集快闪预约', remaining: '—', button: '同步中', disabled: true, nickname:'',user: '', code: '', qr: '', booking: false, message: ''},
   onShow() {
     if(!this.fontLoaded){this.fontLoaded=true;wx.loadFontFace({family:'Pixel',global:true,source:'url("'+getApp().globalData.baseUrl+'/fonts/fusion-pixel.woff2")'});}
     this.state=null;this.setData({disabled:true,button:'同步中'});
+    if (!getApp().authHeader().Authorization) {wx.reLaunch({url:'/pages/login/index'});return;}
     const auth=wx.getStorageSync('customerAuth');
-    this.setData({user:auth&&auth.expires>Date.now()?auth.user:wx.getStorageSync('demoUser')||'',nickname:auth?.nickname||''});
-    getApp().request('client-config').then(config=>{this.setData({authMode:config.authMode});this.loadSessions();}).catch(error=>this.setData({message:error.message,disabled:true}));
+    this.setData({user:auth.user,nickname:auth?.nickname||''});
+    this.loadSessions();
     this.pollTimer = setInterval(() => this.sync(), 500);
     this.clockTimer = setInterval(() => this.render(), 100);
 
@@ -61,9 +62,9 @@ Page({
     const current = Date.now() + this.offset;
     const seconds = Math.max(0, Math.ceil((this.state.starts - current) / 1000));
     const ended = this.state.ends && current >= this.state.ends;
-    const needsLogin=this.data.authMode==='wechat'&&!getApp().authHeader().Authorization;
+    const needsLogin=!getApp().authHeader().Authorization;
     const disabled = needsLogin || this.data.booking || ended || this.state.paused || seconds > 0 || this.state.remaining <= 0;
-    const button = needsLogin?'请先到会员中心微信登录':this.data.booking ? '正在预约…' : ended ? '本场已结束' : this.state.paused ? '放号暂停' : seconds ? '距离开放 ' + seconds + ' 秒' : this.state.remaining <= 0 ? '已约满' : '立即预约';
+    const button = needsLogin?'请先登录':this.data.booking ? '正在预约…' : ended ? '本场已结束' : this.state.paused ? '放号暂停' : seconds ? '距离开放 ' + seconds + ' 秒' : this.state.remaining <= 0 ? '已约满' : '立即预约';
     if (button !== this.data.button || !!disabled !== this.data.disabled) this.setData({button, disabled: !!disabled});
   },
   input(event) {if(this.data.booking)return;this.setData({user: event.detail.value}); this.recover();},
@@ -76,20 +77,19 @@ Page({
   },
   openAccount(){wx.navigateTo({url:'/pages/account/index'});},
   openMember() {
-    if(this.data.authMode==='wechat'&&!this.data.code)return this.openAccount();
+    if(!this.data.code)return this.openAccount();
     wx.navigateTo({url: '/pages/member/index' + (this.data.code ? '?code=' + encodeURIComponent(this.data.code) : '')});
   },
   openMall() {wx.navigateTo({url:'/pages/mall/index?code='+encodeURIComponent(this.data.code||'')});},
   reserve() {
     const session = this.session();
     if (!session || this.data.booking) return;
-    if(this.data.authMode==='wechat'&&!getApp().authHeader().Authorization)return this.openAccount();
+    if(!getApp().authHeader().Authorization)return this.openAccount();
     this.setData({booking: true}); this.render();
     const user = this.data.user.trim();
     wx.request({url: getApp().globalData.baseUrl + '/api/reserve', method: 'POST', timeout: 5000, header:getApp().authHeader(),data: {user, session: session.id},
       success: ({data, statusCode}) => {
         if (statusCode === 200) {
-          if(this.data.authMode==='demo')wx.setStorageSync('demoUser', user);
           wx.setStorageSync('ticket:' + session.id + ':' + user, data.code);
           this.setData({code: data.code, message: '预约成功，点击会员码查看凭证'});
         } else wx.showToast({title: data.error || '预约失败', icon: 'none'});

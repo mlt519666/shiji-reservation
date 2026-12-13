@@ -25,7 +25,8 @@ async function testReservation() {
     document:{getElementById:get,createElement:node,addEventListener() {}},
     window:{addEventListener() {}}, setInterval() {}, URLSearchParams, AbortSignal,
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,String(value))},
-    fetch:async (url,options) => {
+    webAccount:null,customerKey:key=>key,
+    customerFetch:async (url,options) => {
       if (url === '/api/reserve') request = JSON.parse(options.body);
       const current = sessions.find(item=>url.endsWith('=' + item.id));
       return {ok:true,json:async()=>current ? {...current,serverTime:Date.now()} :
@@ -47,37 +48,42 @@ async function testReservation() {
   get('user').value = '预约流程';
   await get('reserve').onclick();
   assert.equal(request.session,3);
-  assert.equal(storage.get('ticket:3:预约流程'),'booking-code');
+  assert.equal(vm.runInContext('accountBookings.get(3).code',context),'booking-code');
   assert.equal(get('activityTicket').hidden,false);
   assert.equal(get('reserve').hidden,true);
 }
 function harness(file,extra={}){const nodes=new Map();function node(){return {value:'',textContent:'',disabled:false,open:false,children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=[...items]},addEventListener(){},setAttribute(){},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},getBoundingClientRect(){return {}},style:{}};}const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};let timers=0;const context=vm.createContext({$,document:{getElementById:$,createElement:node,createTextNode:t=>t},window:{addEventListener(){}},navigator:{},fetch:async()=>({ok:true,json:async()=>({authMode:'demo'})}),setTimeout:()=>++timers,clearTimeout(){},setInterval:()=>++timers,clearInterval(){},AbortSignal,URLSearchParams,Date,Error,console,localStorage:{getItem:()=>null},memberDialog:{open:false},loadMember:async()=>{},sessionStorage:{getItem:()=>null},...extra});vm.runInContext(fs.readFileSync(file,'utf8'),context);return {context,$,timers:()=>timers};}
 (async()=>{
  await testReservation();
- const redirects=[],names=new Map(),entries=new Map();
+ const redirects=[],entries=new Map();
  const login=harness('public/entry.js',{
-   location:{replace:path=>redirects.push(path)},
-   localStorage:{getItem:key=>names.get(key),setItem:(key,val)=>names.set(key,val)},
+   location:{search:'',replace:path=>redirects.push(path)},
    sessionStorage:{setItem:(key,val)=>entries.set(key,val),removeItem:key=>entries.delete(key)},
-   fetch:async(path,options)=>path.endsWith('/client-config')?
-     {ok:true,json:async()=>({authMode:'demo',staffWeb:true})}:
-     options.headers.Authorization==='Bearer sample-operator'?
-       {ok:true,json:async()=>({actor:{role:'operator'}})}:
-       {ok:false,json:async()=>({error:'凭证无效'})},
+   fetch:async(path,options)=>{
+     if(path.endsWith('/client-config'))return {ok:true,json:async()=>({staffWeb:true})};
+     const {password}=JSON.parse(options.body);
+     return password==='sample-operator'?{ok:true,json:async()=>({token:'returned-session',user:'acct:x'})}:
+       {ok:false,json:async()=>({error:'凭证无效'})};
+   },
  });
  const submit={preventDefault(){}};
  await vm.runInContext('loadEntry()',login.context);
- login.$('entryCredential').value='wrong';
- await login.$('staffEntry').onsubmit(submit);
+ login.$('pickStaff').onclick();
+ login.$('entryUsername').value='clerk';
+ login.$('entryPassword').value='wrong';
+ await login.$('accountEntry').onsubmit(submit);
  assert.equal(redirects.length,0);
- login.$('entryCredential').value='sample-operator';
- await login.$('staffEntry').onsubmit(submit);
+ login.$('showEntryPassword').onclick();
+ assert.equal(login.$('entryPassword').type,'text');
+ login.$('entryPassword').value='sample-operator';
+ await login.$('accountEntry').onsubmit(submit);
  assert.equal(redirects.at(-1),'/admin.html');
- assert.equal(entries.get('shiji-staff-entry'),'sample-operator');
- login.$('entryNickname').value='  旧会员  ';
- login.$('customerEntry').onsubmit(submit);
+ assert.equal(entries.get('shiji-staff-entry'),'returned-session');
+ login.$('pickCustomer').onclick();
+ login.$('entryPassword').value='sample-operator';
+ await login.$('accountEntry').onsubmit(submit);
  assert.equal(redirects.at(-1),'/shop.html');
- assert.equal(names.get('demoUser'),'旧会员');
+ assert.equal(JSON.parse(entries.get('shiji-account')).user,'acct:x');
  assert.equal(entries.has('shiji-staff-entry'),false);
  const reminders=harness('public/reminders.js');reminders.$('myReminders').append('old-user-record');await reminders.context.loadReminders();assert.equal(reminders.$('myReminders').children.length,0);
  reminders.$('user').value='member';const first=deferred(),second=deferred();let count=0;reminders.context.reminderApi=()=>++count===1?first.promise:second.promise;const p1=reminders.context.loadReminders();vm.runInContext('reminderPage=2',reminders.context);const p2=reminders.context.loadReminders();second.resolve({items:[],page:2,total:21,size:20});await p2;first.resolve({items:[],page:1,total:21,size:20});await p1;assert.equal(reminders.$('reminderPage').textContent,'2 / 2');

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>拾集 · 登录入口</title>
-  <link rel="stylesheet" href="/customer.css?v=20261213-shop32">
-  <script src="/entry.js?v=20261213-shop31" defer></script>
+  <link rel="stylesheet" href="/customer.css?v=20261213-account1">
+  <script src="/entry.js?v=20261213-account1" defer></script>
 </head>
 <body class="entry-page">
   <main class="entry-shell">
@@ -21,24 +21,33 @@
         <button id="pickCustomer" type="button" aria-pressed="true"><img src="/ui-art/ticket.webp" alt="">顾客</button>
         <button id="pickStaff" type="button" aria-pressed="false"><img src="/ui-art/receipt.webp" alt="">工作人员</button>
       </div>
-      <form id="customerEntry" hidden>
-        <div id="customerIdentity">
-          <label for="entryNickname">体验昵称</label>
-          <input id="entryNickname" name="nickname" maxlength="80" autocomplete="nickname" placeholder="输入体验昵称" aria-describedby="entryNicknameHint" required>
-          <p id="entryNicknameHint">使用原有昵称，可在本机继续查看预约。</p>
+      <form id="accountEntry" hidden>
+        <label for="entryUsername">用户名</label>
+        <input id="entryUsername" name="username" minlength="2" maxlength="32" autocomplete="username" required>
+        <label for="entryPassword">密码</label>
+        <div class="password-field">
+          <input id="entryPassword" name="password" type="password" minlength="6" maxlength="128" autocomplete="current-password" required>
+          <button id="showEntryPassword" class="password-eye" type="button" aria-label="显示密码" aria-controls="entryPassword" aria-pressed="false"></button>
         </div>
-        <p id="webGuestNotice" hidden>正式会员请使用微信小程序登录。网页可查看门店活动。</p>
-        <button id="enterShop" class="primary" type="submit">进入顾客端</button>
-      </form>
-      <form id="staffEntry" hidden>
-        <label for="entryCredential">工作人员凭证</label>
-        <input id="entryCredential" type="password" maxlength="256" autocomplete="off" placeholder="输入工作人员凭证" aria-describedby="entryStaffHint" required>
-        <p id="entryStaffHint">使用门店管理员发放的凭证。</p>
-        <button id="enterStaff" class="primary" type="submit">登录工作台</button>
+        <div id="staffInviteField" hidden>
+          <label for="entryInvite">工作人员邀请码</label>
+          <input id="entryInvite" type="password" maxlength="256" autocomplete="off">
+          <p>请输入门店管理员发放的一次性邀请码。</p>
+        </div>
+        <div id="entryConsent" hidden>
+          <button id="readEntryPrivacy" type="button" class="entry-link">阅读隐私与会员说明</button>
+          <label class="entry-consent-label"><input id="entryAgreed" type="checkbox"> 我已阅读并同意</label>
+        </div>
+        <button id="submitEntry" class="primary" type="submit">登录</button>
+        <button id="toggleEntryMode" type="button" class="entry-link">注册新账号</button>
       </form>
       <p id="entryMessage" role="status">正在连接门店…</p>
       <button id="retryEntry" class="soft-button" type="button" hidden>重新连接</button>
     </div>
   </main>
+  <dialog id="entryPrivacy" class="rules-dialog" aria-label="隐私与会员说明">
+    <div class="dialog-header"><h2>隐私与会员说明</h2><button id="closeEntryPrivacy" type="button" aria-label="关闭">×</button></div>
+    <div id="entryPrivacyText" class="rules-content"></div>
+  </dialog>
 </body>
 </html>

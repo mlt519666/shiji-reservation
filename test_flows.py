@@ -30,6 +30,41 @@ class Flows(unittest.TestCase):
         try:
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=30) as r:return r.status,json.load(r)
         except urllib.error.HTTPError as e:return e.code,json.load(e)
+
+    def test_password_accounts_and_role_isolation(self):
+        data={'username':'账户甲','password':'123456','privacyAccepted':True,'privacyVersion':server.customer_auth.PRIVACY_VERSION}
+        self.assertEqual(self.request('account/register',{**data,'password':'12345'},'')[0],400)
+        self.assertEqual(self.request('account/register',{**data,'privacyAccepted':False},'')[0],400)
+        status,account=self.request('account/register',data,'')
+        self.assertEqual(status,200)
+        self.assertEqual(self.request('account/register',data,'')[0],409)
+        self.assertEqual(self.request('account/login',{**data,'password':'wrong-pass'},'')[0],401)
+        self.assertEqual(self.request('account/login',data,'')[1]['user'],account['user'])
+        customer=account['token']
+        sid=self.request('session/create',{'title':'账户预约','location':'一号店','starts':0,'capacity':4})[1]['session']
+        ticket=self.request('reserve',{'session':sid,'user':'ignored-name'},customer)[1]['code']
+        self.assertEqual(self.request('ticket?code='+ticket,token='')[0],401)
+        other=self.request('account/register',{**data,'username':'账户乙'},'')[1]['token']
+        self.assertEqual(self.request('ticket?code='+ticket,token=other)[0],403)
+        self.assertEqual(self.request('my-bookings',token=customer)[1]['items'][0]['code'],ticket)
+        self.assertEqual(self.request('staff/me',token=customer)[0],403)
+        staff={'username':'clerk-account','password':'abc123','role':'super'}
+        self.assertEqual(self.request('staff/register',staff,'')[0],403)
+        invitation=self.request('staff',{'name':'密码值班员','role':'verifier'})[1]['token']
+        status,session=self.request('staff/register',{**staff,'invite':invitation},'')
+        self.assertEqual((status,session['actor']['role']),(200,'verifier'))
+        self.assertEqual(self.request('staff/register',{**staff,'username':'another-clerk','invite':invitation},'')[0],409)
+        self.assertEqual(self.request('staff/me',token=session['token'])[1]['actor']['role'],'verifier')
+        self.assertEqual(self.request('mall-admin',token=session['token'])[0],403)
+        self.assertEqual(self.request('staff/logout',{},session['token'])[0],200)
+        self.assertEqual(self.request('staff/me',token=session['token'])[0],403)
+        reentry=self.request('staff/login',staff,'')[1]['token']
+        self.request('staff/disable',{'name':'密码值班员'})
+        self.assertEqual(self.request('staff/me',token=reentry)[0],403)
+        self.assertEqual(self.request('demo-shop/orders',token=customer)[1],[])
+        self.assertEqual(self.request('auth/logout',{},customer)[0],200)
+        self.assertEqual(self.request('demo-shop/orders',token=customer)[0],401)
+
     def test_demo_shop_payment_and_single_draw(self):
         from unittest.mock import patch
 

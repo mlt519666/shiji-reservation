@@ -1,7 +1,6 @@
 """Isolated customer-only HTTPS tunnel origin for mobile acceptance testing."""
 
 import gzip
-import hashlib
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler
 import os
@@ -34,17 +33,20 @@ import points
 import server
 from shop_catalog import NEW_PRODUCTS
 
-STORE = "拾集 · 手机体验店"
-DESCRIPTION = "体验礼品，仅供手机试用。"
+STORE = "拾集 · 云兔门店"
+DESCRIPTION = "兑换后到店领取。"
+OLD_STORE = "拾集 · 手机体验店"
+OLD_DESCRIPTION = "体验礼品，仅供手机试用。"
 IMAGES = {title: f"/shop-art/{asset}.webp" for asset, title, _, _ in NEW_PRODUCTS[:25]}
 GET_APIS = {
     "/api/sessions", "/api/status", "/api/client-config", "/api/privacy", "/api/ticket",
-    "/api/member", "/api/mall", "/api/mall-ticket", "/api/reminders",
+    "/api/member", "/api/mall", "/api/mall-ticket", "/api/reminders", "/api/auth/me", "/api/my-bookings",
     "/api/demo-shop/catalog", "/api/demo-shop/orders", "/api/demo-shop/feed",
     "/api/demo-shop/reveal", "/api/demo-shop/batch",
 }
 POST_APIS = {
     "/api/reserve", "/api/mall/redeem", "/api/mall/cancel", "/api/reminders",
+    "/api/account/register", "/api/account/login", "/api/auth/logout", "/api/auth/profile",
     "/api/reminders/read", "/api/demo-shop/create", "/api/demo-shop/simulate-payment",
     "/api/demo-shop/draw", "/api/demo-shop/checkout", "/api/demo-shop/draw-batch",
 }
@@ -65,7 +67,7 @@ def seed():
     with server.connect() as db:
         db.execute(
             "UPDATE sessions SET title=?,location=?,starts=0,capacity=10000,notes=? WHERE id=1",
-            ("拾集手机体验场", STORE, "请填写体验昵称。预约后发放 120 体验积分，可在积分小铺试用。"),
+            ("拾集云兔快闪", STORE, "完成预约后可领取 120 积分。到店时请出示入场凭证。"),
         )
         empty = not db.execute("SELECT 1 FROM rewards").fetchone()
         db.execute("CREATE TABLE IF NOT EXISTS preview_migrations (name TEXT PRIMARY KEY)")
@@ -82,10 +84,14 @@ def seed():
             elif raise_prices:
                 db.execute("""UPDATE rewards SET cost=?
                     WHERE title=? AND kind='gift' AND store=? AND description=? AND cost=?""",
-                    (cost, title, STORE, DESCRIPTION, 5 + index % 6 * 5))
+                    (cost, title, OLD_STORE, OLD_DESCRIPTION, 5 + index % 6 * 5))
+        db.execute("UPDATE rewards SET store=?,description=? WHERE store=? AND description=?",
+                   (STORE, DESCRIPTION, OLD_STORE, OLD_DESCRIPTION))
 
 
 class PreviewHandler(server.Handler):
+    strict_customer_accounts = True
+
     def end_headers(self):
         if getattr(self, "new_device", None):
             self.send_header(
@@ -110,12 +116,6 @@ class PreviewHandler(server.Handler):
         if not getattr(self, "new_device", None):
             self.new_device = secrets.token_hex(24)
         return self.new_device
-
-    def customer_or_demo(self, db, demo):
-        if not str(demo).strip():
-            raise points.PointsError("请填写体验昵称", 400)
-        key = hashlib.sha256(self.device().encode()).hexdigest()
-        return "体验会员-" + key[:28]
 
     def send_preview_asset(self, path, head_only=False):
         public = ROOT / "public"
@@ -185,8 +185,8 @@ class PreviewHandler(server.Handler):
         if status == 200 and path == "/api/reserve" and "code" in data:
             user = data["user"]
             with server.connect() as db:
-                points.record(db, "手机体验", {
-                    "user": user, "store": STORE, "reference": "PREVIEW-" + user,
+                points.record(db, "拾集门店", {
+                    "user": user, "store": STORE, "reference": "WELCOME-" + user,
                     "kind": "earn", "amount": "120",
                 }, server.now())
         if status == 200 and path == "/api/mall":

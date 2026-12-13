@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾集 · 快乐预约</title><script src="/shop-entry.js?v=20261213-shop31"></script><link rel="stylesheet" href="/customer.css?v=20261213-shop31"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>拾集 · 快乐预约</title><script src="/shop-entry.js?v=20261213-account1"></script><link rel="stylesheet" href="/customer.css?v=20261213-account1"></head>
 <body>
 <div id="startup" class="startup" role="status">
   <div class="startup-brand">
@@ -93,7 +93,7 @@
   <div class="member-content">
     <section class="mine-profile">
       <div class="mine-avatar" aria-hidden="true"><span class="brand-mark"><i></i></span></div>
-      <div><p id="mineIdentity"></p><p class="mine-id">本机 ID <strong id="mineId"></strong></p></div>
+      <div><p id="mineIdentity"></p><p class="mine-id">会员 ID <strong id="mineId"></strong></p></div>
     </section>
     <nav class="mine-grid" aria-label="会员功能">
       <button data-mine="bookings"><span class="dock-icon calendar" aria-hidden="true"><i></i></span><strong>我的预约</strong></button>
@@ -134,7 +134,7 @@
 <dialog id="shippingDialog" class="member-dialog" aria-labelledby="shippingHeading">
   <div class="dialog-header"><h2 id="shippingHeading">收货地址</h2><button id="closeShipping" type="button" aria-label="关闭收货地址">×</button></div>
   <form id="shippingForm" class="member-content">
-    <p class="shipping-note">地址保存在当前浏览器，结算时随订单保存。体验订单不会寄送，请使用测试地址。</p>
+    <p class="shipping-note">地址保存在当前浏览器，结算时随订单保存。配送暂未开通，请勿填写实际收货信息。</p>
     <label for="shipName">收件人</label><input id="shipName" name="name" autocomplete="shipping name" maxlength="40" required>
     <label for="shipPhone">联系电话</label><input id="shipPhone" name="phone" type="tel" autocomplete="shipping tel" maxlength="24" required>
     <label for="shipRegion">所在地区</label><input id="shipRegion" name="region" autocomplete="shipping address-level1" placeholder="省、市、区或县" maxlength="80" required>
@@ -205,6 +205,6 @@
 <dialog id="rewardDialog" class="member-dialog" aria-labelledby="rewardTitle"><div class="dialog-header"><h2 id="rewardTitle">兑换领取码</h2><button id="closeReward" aria-label="关闭兑换码">×</button></div><div class="member-content ticket"><img id="rewardQr" width="200" height="200" alt="动态兑换二维码"><p id="rewardCode"></p><p id="rewardTicketStatus" role="status"></p></div></dialog>
 <dialog id="reminderDialog" class="member-dialog"><div class="dialog-header"><h2>我的开抢提醒</h2><button id="closeReminders" aria-label="关闭提醒">×</button></div><div class="member-content"><p>为当前所选的场次添加提醒。站内提醒需打开页面查看；微信提醒请在小程序会员中心授权。</p><button id="addReminder" class="soft-button">提醒我预约当前场次</button><button id="refreshReminders" class="soft-button">刷新提醒</button><p id="reminderMessage" role="status"></p><div id="myReminders"></div><div class="pagination"><button id="reminderPrev">上一页</button><span id="reminderPage"></span><button id="reminderNext">下一页</button></div></div></dialog>
 <dialog id="privacyDialog" class="rules-dialog" aria-labelledby="privacyTitle"><div class="dialog-header"><h2 id="privacyTitle">隐私与会员说明</h2><button id="closePrivacy" aria-label="关闭隐私说明">×</button></div><div id="privacyContent" class="rules-content" aria-live="polite"></div></dialog>
-<script src="/app.js?v=20261213-shop31"></script><script src="/member.js?v=20261213-shop31"></script><script src="/mall.js?v=20261213-shop31"></script><script src="/reminders.js?v=20261213-shop31"></script>
-<script src="/storefront.js?v=20261213-shop31"></script>
+<script src="/app.js?v=20261213-account1"></script><script src="/member.js?v=20261213-account1"></script><script src="/mall.js?v=20261213-account1"></script><script src="/reminders.js?v=20261213-account1"></script>
+<script src="/storefront.js?v=20261213-account1"></script>
 </body></html>

@@ -468,11 +468,25 @@ class Handler(SimpleHTTPRequestHandler):
     def actor(self, db):
         header = self.headers.get('Authorization', '')
         token = header[7:] if header.startswith('Bearer ') else ''
-        if token and secrets.compare_digest(token, ADMIN):
+        if not token:return None
+        digest=customer_auth.digest(token)
+        session=db.execute('SELECT owner FROM staff_password_sessions WHERE token_hash=? AND expires>?',(digest,now())).fetchone()
+        return self.staff_owner(db,session['owner'] if session else digest)
+
+    def staff_owner(self, db, owner):
+        if owner and secrets.compare_digest(owner,customer_auth.digest(ADMIN)):
             return {'name':'超级管理员','role':'super'}
         row = db.execute('SELECT name,role FROM staff WHERE token_hash=? AND enabled=1',
-                         (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()
+                         (owner,)).fetchone()
         return dict(row) if row else None
+
+    strict_customer_accounts=False
+
+    def shop_owner(self, db):
+        header=self.headers.get('Authorization','')
+        if header or self.strict_customer_accounts:
+            return customer_auth.digest('shop:'+customer_auth.require_user(db,header,now()))
+        return shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
 
     def user_limited(self,db,user):
         maximum,window=admin_controls.user_limit(db)
@@ -488,9 +502,9 @@ class Handler(SimpleHTTPRequestHandler):
     def customer_or_demo(self, db, demo):
         user=customer_auth.identity(db,self.headers.get('Authorization',''),now())
         if user:return user
-        if customer_auth.required():return customer_auth.require_user(db,self.headers.get('Authorization',''),now())
+        if customer_auth.required() or self.strict_customer_accounts:return customer_auth.require_user(db,self.headers.get('Authorization',''),now())
         user=str(demo).strip()
-        if not 1<=len(user)<=80 or user.startswith('wx:'):raise points.PointsError('请先登录或填写体验身份',401)
+        if not 1<=len(user)<=80 or user.startswith(('wx:','acct:')):raise points.PointsError('请先登录',401)
         return user
 
     def allowed(self, actor, roles):
@@ -523,8 +537,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if url.path.endswith('/feed'):
                     with connect() as db:
                         return self.reply(shop_demo.draw_feed(db,query.get('product',[''])[0]))
-                owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
                 with connect() as db:
+                    owner=self.shop_owner(db)
                     if url.path.endswith('/reveal'):
                         return self.reply(shop_demo.reveal(db,owner,query.get('order',[''])[0]))
                     if url.path.endswith('/batch'):
@@ -533,7 +547,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path=='/api/privacy':
                 return self.reply({'version':customer_auth.PRIVACY_VERSION,'operator':os.environ.get('PRIVACY_OPERATOR','经营主体待配置'),
                     'contact':os.environ.get('PRIVACY_CONTACT','客服联系方式待配置'),
-                    'purposes':['微信身份用于登录、每场限约一次及预约找回；启用安全校验时将身份与访问IP提交微信平台','手机号仅在主动授权后用于门店预约联系；仅在另行选择后发送本场短信提醒','预约、核销与积分记录用于履约、对账和售后','订阅提醒仅在主动授权后发送，可在提醒页面取消'],
+                    'purposes':['账号或微信身份用于登录、每场限约一次及预约找回。密码以加盐散列保存。使用微信登录并启用平台校验时，将身份与访问 IP 提交平台','手机号仅在主动授权后用于门店预约联系；仅在另行选择后发送本场短信提醒','订单、收货信息、预约、核销与积分记录用于履约、对账和售后','订阅提醒仅在主动授权后发送，可在提醒页面取消'],
                     'rights':'如需更正、导出或注销个人信息，请联系经营方；处理前需核验身份并核对未履行预约与积分权益。'})
             with connect() as db:
                 actor = self.actor(db)
@@ -556,7 +570,7 @@ class Handler(SimpleHTTPRequestHandler):
                     user=self.customer_or_demo(db,query.get('user',[''])[0])
                     return self.reply(reminders.listing(db,user,int(query.get('page',['1'])[0])))
                 if url.path in ('/api/member','/api/mall','/api/mall-ticket','/api/ticket'):
-                    customer_auth.booking_owner(db,query.get('code',[''])[0],self.headers.get('Authorization',''),now())
+                    customer_auth.booking_owner(db,query.get('code',[''])[0],self.headers.get('Authorization',''),now(),self.strict_customer_accounts)
                 if url.path in ('/api/status','/api/sessions'):
                     rows = db.execute("SELECT s.*, s.capacity-s.held-(SELECT count(*) FROM bookings b WHERE b.session=s.id) remaining FROM sessions s ORDER BY starts,id").fetchall()
                     items = [dict(r, serverTime=now()) for r in rows if not r['draft'] or actor]
@@ -728,11 +742,26 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw','/api/demo-shop/checkout','/api/demo-shop/draw-batch'):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'门店商品暂未开放'},404)
-                owner=shop_demo.owner_for(self.headers.get('X-Demo-Shop-Key'))
                 with connect() as db:
+                    owner=self.shop_owner(db)
                     db.execute('BEGIN IMMEDIATE')
                     result=shop_demo.act(db,owner,self.path.rsplit('/',1)[-1],data,now())
                 return self.reply(result)
+            if self.path in ('/api/account/register','/api/account/login','/api/staff/register','/api/staff/login'):
+                register=self.path.endswith('/register')
+                with connect() as db:
+                    if register:db.execute('BEGIN IMMEDIATE')
+                    if self.path.startswith('/api/account/'):
+                        result=customer_auth.customer_password(db,data,now(),register)
+                    else:
+                        result=customer_auth.staff_password(db,data,now(),register,lambda owner:self.staff_owner(db,owner))
+                return self.reply(result)
+            if self.path=='/api/staff/logout':
+                header=self.headers.get('Authorization','')
+                if header.startswith('Bearer '):
+                    with connect() as db:
+                        db.execute('DELETE FROM staff_password_sessions WHERE token_hash=?',(customer_auth.digest(header[7:]),))
+                return self.reply({'ok':True})
             if self.path=='/api/auth/login':
                 if data.get('privacyAccepted') is not True or data.get('privacyVersion')!=customer_auth.PRIVACY_VERSION:
                     return self.reply({'error':'请先阅读并同意当前隐私说明'},400)
@@ -815,6 +844,7 @@ class Handler(SimpleHTTPRequestHandler):
                     initialize()
                     with connect() as restored:
                         restored.execute('DELETE FROM customer_sessions')
+                        restored.execute('DELETE FROM staff_password_sessions')
                         restored.execute("UPDATE alert_events SET status='unknown',error='数据已恢复，请核对接收端；不自动补发' WHERE status IN ('blocked','sending')")
                         restored.execute("UPDATE reminder_jobs SET status='unknown',error='数据已恢复，请核对平台发送记录；不自动补发' WHERE channel IN ('wechat','sms') AND status IN ('scheduled','blocked','sending','failed')")
                         restored.execute("UPDATE export_jobs SET state='pending',error=NULL")
@@ -826,7 +856,7 @@ class Handler(SimpleHTTPRequestHandler):
                 actor = self.actor(db)
                 sid = int(data.get('session',1))
                 if self.path in ('/api/mall/redeem','/api/mall/cancel'):
-                    customer_auth.booking_owner(db,data.get('code',''),self.headers.get('Authorization',''),now())
+                    customer_auth.booking_owner(db,data.get('code',''),self.headers.get('Authorization',''),now(),self.strict_customer_accounts)
                     result=(mall.redeem if self.path.endswith('/redeem') else mall.cancel)(db,data,now())
                     db.execute('INSERT INTO logs(action,detail,created) VALUES(?,?,?)',(self.path,json.dumps({'actor':mall.user_for(db,data.get('code','')),'order':result.get('order',{}).get('code',data.get('order')),'replayed':result.get('replayed',False)},ensure_ascii=False),now()))
                 elif self.path=='/api/reserve':
@@ -981,7 +1011,11 @@ class Handler(SimpleHTTPRequestHandler):
                         if len(matches)!=1:raise points.PointsError('姓名不存在或对应多条记录，请先使用唯一姓名',409)
                         if not matches[0]['enabled']:raise points.PointsError('请先启用该工作人员，再重置凭证',409)
                         token=secrets.token_urlsafe(32)
-                        db.execute('UPDATE staff SET token_hash=? WHERE token_hash=?',(hashlib.sha256(token.encode()).hexdigest(),matches[0]['token_hash']))
+                        old_owner=matches[0]['token_hash']
+                        new_owner=customer_auth.digest(token)
+                        db.execute('UPDATE staff SET token_hash=? WHERE token_hash=?',(new_owner,old_owner))
+                        db.execute('UPDATE staff_passwords SET owner=? WHERE owner=?',(new_owner,old_owner))
+                        db.execute('DELETE FROM staff_password_sessions WHERE owner=?',(old_owner,))
                         result={'ok':True,'token':token}
                     elif self.path=='/api/staff/update':
                         if actor['role']!='super':return self.reply({'error':'仅超级管理员可以管理账号'},403)
@@ -1015,6 +1049,7 @@ if __name__=='__main__':
     # Interactive previews use Node unless an ingress is explicitly requested.
     # Merely having an old Go binary on disk must not change preview behavior.
     os.environ.setdefault('APP_EDGE','node')
+    Handler.strict_customer_accounts=True
     initialize()
     resume_exports()
     http=AppServer(('127.0.0.1',8000),Handler)

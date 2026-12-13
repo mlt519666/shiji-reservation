@@ -8,19 +8,21 @@
       <button class="{{mode==='customer'?'active':''}}" data-mode="customer" bindtap="select" disabled="{{busy}}">顾客</button>
       <button class="{{mode==='staff'?'active':''}}" data-mode="staff" bindtap="select" disabled="{{busy}}">工作人员</button>
     </view>
-    <view wx:if="{{mode==='customer'}}">
-      <view wx:if="{{config.authMode==='wechat'}}" class="consent">
+    <form bindsubmit="authenticate">
+      <input class="input" name="username" maxlength="32" placeholder="用户名" disabled="{{busy}}"/>
+      <view class="password-line">
+        <input class="input" name="password" password="{{!showPassword}}" maxlength="128" placeholder="密码（至少 6 位）" disabled="{{busy}}"/>
+        <button class="link" bindtap="showPassword" aria-label="{{showPassword?'隐藏密码':'显示密码'}}">◉ {{showPassword?'隐藏':'显示'}}</button>
+      </view>
+      <input wx:if="{{mode==='staff' && register}}" class="input" name="invite" password maxlength="256" placeholder="工作人员邀请码" disabled="{{busy}}"/>
+      <view wx:if="{{mode==='customer' && register}}" class="consent">
         <button class="link" bindtap="privacy">阅读隐私与会员说明</button>
         <checkbox-group bindchange="agree"><label><checkbox value="agree" checked="{{agreed}}" disabled="{{busy}}"/>我已阅读并同意</label></checkbox-group>
       </view>
-      <button class="primary" bindtap="enterCustomer" disabled="{{busy || !config}}">{{config.authMode==='demo'?'进入顾客体验':'微信登录并继续'}}</button>
-      <button wx:if="{{!config}}" class="link" bindtap="onLoad">重新连接</button>
-    </view>
-    <view wx:else>
-      <input class="input" password maxlength="256" placeholder="工作人员凭证" bindinput="credential" bindconfirm="enterStaff" disabled="{{busy}}"/>
-      <button class="primary" bindtap="enterStaff" disabled="{{busy}}">登录工作台</button>
-      <view class="hint">由后台分配角色，凭证由管理员发放。</view>
-    </view>
+      <button class="primary" form-type="submit" disabled="{{busy || !config}}">{{register?'注册并登录':'登录'}}</button>
+    </form>
+    <button class="link" bindtap="registration" disabled="{{busy}}">{{register?'已有账号，返回登录':'注册新账号'}}</button>
+    <button wx:if="{{!config}}" class="link" bindtap="onLoad">重新连接</button>
     <view wx:if="{{message}}" class="message">{{message}}</view>
   </view>
 </view>

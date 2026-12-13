@@ -17,7 +17,7 @@ async function loadMember(silent=false) {
   }
   $('memberEmpty').hidden = !!code;
   $('ticket').hidden = !code;
-  $('memberName').textContent = localStorage.getItem('display-nickname') || $('user').value.trim() || '欢迎来到拾集';
+  $('memberName').textContent = localStorage.getItem(customerKey('display-nickname')) || $('user').value.trim() || '欢迎来到拾集';
   if (!code) {
     memberLoading = false;
     $('pointsPrev').disabled = true;
@@ -28,7 +28,7 @@ async function loadMember(silent=false) {
   }
   memberLoading = true;
   try {
-    const response = await fetch('/api/member?' + new URLSearchParams({code,page:memberPage}),{signal:AbortSignal.timeout(12000)});
+    const response = await customerFetch('/api/member?' + new URLSearchParams({code,page:memberPage}),{signal:AbortSignal.timeout(12000)});
     const data = await response.json().catch(() => null);
     if (request !== memberRequest || code !== ticketCode) return;
     if (!response.ok || !data) throw Error(data?.error || '积分记录暂时无法加载，请稍后重试。');
