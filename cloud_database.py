@@ -128,21 +128,17 @@ def restore(snapshot, target):
     if not isinstance(target, Connection):
         snapshot.backup(target)
         return
-    target.execute('BEGIN IMMEDIATE')
+    drops = []
+    for table in target.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchall():
+        drops.append('DROP TABLE "' + table[0].replace('"', '""') + '";')
+    script = ['BEGIN IMMEDIATE;', *drops]
+    script.extend(line for line in snapshot.iterdump()
+                  if line not in ('BEGIN TRANSACTION;', 'COMMIT;'))
+    script.append('COMMIT;')
     try:
-        for table in target.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-        ).fetchall():
-            target.execute('DROP TABLE "' + table[0].replace('"', '""') + '"')
-        statement = ''
-        for line in snapshot.iterdump():
-            if line in ('BEGIN TRANSACTION;', 'COMMIT;'):
-                continue
-            statement += line + '\n'
-            if sqlite3.complete_statement(statement):
-                target.execute(statement)
-                statement = ''
-        target.commit()
+        target.raw.cursor().executescript('\n'.join(script))
     except BaseException:
         target.rollback()
         raise

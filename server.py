@@ -52,6 +52,11 @@ SHARED_PATH = None
 def connect():
     global SHARED_DB, SHARED_PATH
     with DATA_LOCK:
+        if os.environ.get('TURSO_DATABASE_URL'):
+            with closing(cloud_database.connect(DB)) as remote:
+                with remote:
+                    yield remote
+            return
         if SHARED_DB is None or SHARED_PATH != DB:
             if SHARED_DB is not None: SHARED_DB.close()
             SHARED_DB=cloud_database.connect(DB,timeout=20,check_same_thread=False)
