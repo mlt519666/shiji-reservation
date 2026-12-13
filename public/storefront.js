@@ -167,9 +167,12 @@ async function shopApi(path, data) {
   } catch {
     throw Error('门店商品连接超时或已断开，请重试。');
   }
-  if (result.status === 404 && path.startsWith('catalog?page=')) return {items:[],total:0};
   const payload = await result.json().catch(() => null);
   if (payload === null) throw Error('门店商品服务暂时无法响应，请重试。');
+  if (result.status === 404 && payload.error === '门店商品暂未开放') {
+    if (path.startsWith('catalog?page=')) return {items:[],total:0};
+    if (path === 'orders') return [];
+  }
   if (!result.ok) throw Error(payload.error || '请稍后重试');
   return payload;
 }
@@ -737,7 +740,7 @@ async function loadMine(section) {
   }
   const code = personalTicket();
   try {
-    const checkout = section === 'orders' && shopProducts.size ? shopApi('orders') : Promise.resolve([]);
+    const checkout = section === 'orders' ? shopApi('orders') : Promise.resolve([]);
     async function redemptionHistory() {
       const orders = [];
       if (!code) return {orders};

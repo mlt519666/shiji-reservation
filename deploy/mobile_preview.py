@@ -1,5 +1,6 @@
 """Isolated customer-only HTTPS tunnel origin for mobile acceptance testing."""
 
+import gzip
 import hashlib
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler
@@ -51,6 +52,11 @@ PAGES = {
     "/reminders.js", "/storefront.js",
 }
 ART = re.compile(r"/(?:ui-art|shop-art)/[a-z0-9-]+\.webp|/fonts/[a-z0-9-]+\.woff2")
+CUSTOMER_SCRIPTS = ("app.js", "member.js", "mall.js", "reminders.js", "storefront.js")
+SCRIPT_TAGS = re.compile(
+    r'<script src="/(' + "|".join(re.escape(name) for name in CUSTOMER_SCRIPTS)
+    + r')\?v=([a-zA-Z0-9-]+)"></script>'
+)
 
 
 def seed():
@@ -100,16 +106,55 @@ class PreviewHandler(server.Handler):
         key = hashlib.sha256(self.device().encode()).hexdigest()
         return "体验会员-" + key[:28]
 
+    def send_preview_asset(self, path, head_only=False):
+        public = ROOT / "public"
+        if path in ("/", "/index.html"):
+            html = (public / "index.html").read_text(encoding="utf-8")
+            scripts = list(SCRIPT_TAGS.finditer(html))
+            if tuple(script[1] for script in scripts) == CUSTOMER_SCRIPTS:
+                version = "-".join(dict.fromkeys(script[2] for script in scripts))
+                tag = f'<script defer src="/preview.js?v={version}"></script>'
+                # Replace only the contiguous customer script block. Preserve other scripts.
+                start, end = scripts[0].start(), scripts[-1].end()
+                if not SCRIPT_TAGS.sub("", html[start:end]).strip():
+                    html = html[:start] + tag + html[end:]
+            payload = html.encode("utf-8")
+            content_type = "text/html; charset=utf-8"
+        elif path == "/preview.js":
+            payload = b"\n;\n".join((public / name).read_bytes() for name in CUSTOMER_SCRIPTS)
+            content_type = "text/javascript; charset=utf-8"
+        else:
+            payload = (public / "customer.css").read_bytes()
+            content_type = "text/css; charset=utf-8"
+        accepts_gzip = any(
+            value.strip() == "gzip" for value in self.headers.get("Accept-Encoding", "").split(",")
+        )
+        if accepts_gzip:
+            payload = gzip.compress(payload, compresslevel=5)
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(payload)))
+        if accepts_gzip:
+            self.send_header("Content-Encoding", "gzip")
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(payload)
+
     def do_GET(self):
         path = urlsplit(self.path).path
         if path in ("/", "/index.html"):
             self.device()
+        if path in ("/", "/index.html", "/preview.js", "/customer.css"):
+            return self.send_preview_asset(path)
         if path in PAGES or path in GET_APIS or ART.fullmatch(path):
             return super().do_GET()
         self.send_error(404)
 
     def do_HEAD(self):
         path = urlsplit(self.path).path
+        if path in ("/", "/index.html", "/preview.js", "/customer.css"):
+            return self.send_preview_asset(path, head_only=True)
         if path in PAGES or ART.fullmatch(path):
             return super().do_HEAD()
         self.send_error(404)

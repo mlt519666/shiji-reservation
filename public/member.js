@@ -1,11 +1,13 @@
 let memberPage = 1;
 let memberRequest = 0;
+let memberLoading = false;
 const memberDialog = $('memberDialog');
 const rulesDialog = $('rulesDialog');
 function timestamp(value) {
   return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(value));
 }
 async function loadMember(silent=false) {
+  if (silent && memberLoading) return;
   const request = ++memberRequest;
   const code = ticketCode;
   if(!silent){
@@ -17,17 +19,19 @@ async function loadMember(silent=false) {
   $('ticket').hidden = !code;
   $('memberName').textContent = localStorage.getItem('display-nickname') || $('user').value.trim() || '欢迎来到拾集';
   if (!code) {
+    memberLoading = false;
     $('pointsPrev').disabled = true;
     $('pointsNext').disabled = true;
     $('pointsPage').textContent = '1 / 1';
     $('memberMessage').textContent = '完成预约后，可在这里查看积分记录。';
     return;
   }
+  memberLoading = true;
   try {
-    const response = await fetch('/api/member?' + new URLSearchParams({code,page:memberPage}),{signal:AbortSignal.timeout(5000)});
-    const data = await response.json();
+    const response = await fetch('/api/member?' + new URLSearchParams({code,page:memberPage}),{signal:AbortSignal.timeout(12000)});
+    const data = await response.json().catch(() => null);
     if (request !== memberRequest || code !== ticketCode) return;
-    if (!response.ok) throw Error(data.error);
+    if (!response.ok || !data) throw Error(data?.error || '积分记录暂时无法加载，请稍后重试。');
     $('pointsBalance').textContent = data.balance;
     $('memberName').textContent = (data.nickname||data.user) + ' 的小小积累';
     memberPage = data.page;
@@ -64,7 +68,10 @@ async function loadMember(silent=false) {
     }
     if (!data.records.length) $('memberMessage').textContent = '还没有积分记录，门店登记后将在这里同步显示。';
   } catch (error) {
-    if (request === memberRequest) $('memberMessage').textContent = error.message;
+    if (request === memberRequest) $('memberMessage').textContent =
+      error.name === 'TimeoutError' ? '积分记录连接超时，稍后会自动重试。' : error.message;
+  } finally {
+    if (request === memberRequest) memberLoading = false;
   }
 }
 function showPointsHistory(show) {
