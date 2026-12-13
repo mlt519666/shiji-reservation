@@ -14,7 +14,7 @@ function clearStaffWorkspace() {
   stopScan();
 }
 $('token').addEventListener('input',clearStaffWorkspace);
-$('adminLogout').onclick=()=>{$('token').value='';clearStaffWorkspace();$('message').textContent='已退出工作台';$('token').focus();};
+$('adminLogout').onclick=()=>{$('token').value='';clearStaffWorkspace();location.replace('/');};
 function inputTime(value){return value?new Date(value-new Date().getTimezoneOffset()*60000).toISOString().slice(0,19):'';}
 function fill(){const s=sessionItems.find(s=>s.id===selected);if(!s)return;for(const key of ['title','location','capacity','notes','held','banner'])$(key).value=s[key]??'';$('visit_start').value=inputTime(s.visit_start);$('visit_end').value=inputTime(s.visit_end);$('starts').value=inputTime(s.starts);$('ends').value=inputTime(s.ends);$('paused').checked=!!s.paused;$('draft').checked=!!s.draft;$('bannerPreview').hidden=!s.banner;if(s.banner)$('bannerPreview').src=s.banner;}
 let loadVersion=0;
@@ -35,6 +35,12 @@ $('load').onclick=()=>run(async()=>{
   }
 });
 $('token').addEventListener('keydown',event=>{if(event.key==='Enter')$('load').click();});
+const entryCredential = sessionStorage.getItem('shiji-staff-entry');
+if (entryCredential) {
+  sessionStorage.removeItem('shiji-staff-entry');
+  $('token').value=entryCredential;
+  $('load').click();
+}
 $('session').onchange=()=>run(async()=>{stopScan();selected=Number($('session').value);page=1;creating=false;$('code').value='';await load();});
 $('newSession').onclick=()=>{creating=true;$('bannerPreview').hidden=true;for(const id of ['title','location','starts','ends','notes','banner','visit_start','visit_end'])$(id).value='';$('capacity').value=100;$('held').value=0;$('draft').checked=true;$('paused').checked=false;$('message').textContent='填写新场次后保存';};
 $('save').onclick=()=>run(async()=>{const result=await api(creating?'session/create':'session',{session:selected,title:$('title').value,location:$('location').value,starts:new Date($('starts').value).getTime(),ends:$('ends').value?new Date($('ends').value).getTime():0,visit_start:$('visit_start').value?new Date($('visit_start').value).getTime():0,visit_end:$('visit_end').value?new Date($('visit_end').value).getTime():0,notes:$('notes').value,banner:$('banner').value,capacity:Number($('capacity').value),held:Number($('held').value),reason:$('stockReason').value,paused:$('paused').checked,draft:$('draft').checked});selected=result.session;creating=false;await load();});

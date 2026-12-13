@@ -49,8 +49,8 @@ POST_APIS = {
     "/api/demo-shop/draw", "/api/demo-shop/checkout", "/api/demo-shop/draw-batch",
 }
 PAGES = {
-    "/", "/index.html", "/customer.css", "/app.js", "/member.js", "/mall.js",
-    "/reminders.js", "/storefront.js", "/staff-entry.html",
+    "/", "/index.html", "/entry.js", "/shop.html", "/shop-entry.js",
+    "/customer.css", "/app.js", "/member.js", "/mall.js", "/reminders.js", "/storefront.js",
 }
 ART = re.compile(r"/(?:ui-art|shop-art)/[a-z0-9-]+\.webp|/fonts/[a-z0-9-]+\.woff2?")
 CUSTOMER_SCRIPTS = ("app.js", "member.js", "mall.js", "reminders.js", "storefront.js")
@@ -120,8 +120,10 @@ class PreviewHandler(server.Handler):
     def send_preview_asset(self, path, head_only=False):
         public = ROOT / "public"
         if path in ("/", "/index.html"):
-            html = (public / "index.html").read_text(encoding="utf-8")
-            html = html.replace('href="/admin.html"', 'href="/staff-entry.html"')
+            payload = (public / "index.html").read_bytes()
+            content_type = "text/html; charset=utf-8"
+        elif path == "/shop.html":
+            html = (public / "shop.html").read_text(encoding="utf-8")
             scripts = list(SCRIPT_TAGS.finditer(html))
             if tuple(script[1] for script in scripts) == CUSTOMER_SCRIPTS:
                 version = "-".join(dict.fromkeys(script[2] for script in scripts))
@@ -155,9 +157,9 @@ class PreviewHandler(server.Handler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ("/", "/index.html"):
+        if path in ("/", "/index.html", "/shop.html"):
             self.device()
-        if path in ("/", "/index.html", "/preview.js", "/customer.css"):
+        if path in ("/", "/index.html", "/shop.html", "/preview.js", "/customer.css"):
             return self.send_preview_asset(path)
         if path in PAGES or path in GET_APIS or ART.fullmatch(path):
             return super().do_GET()
@@ -165,7 +167,7 @@ class PreviewHandler(server.Handler):
 
     def do_HEAD(self):
         path = urlsplit(self.path).path
-        if path in ("/", "/index.html", "/preview.js", "/customer.css"):
+        if path in ("/", "/index.html", "/shop.html", "/preview.js", "/customer.css"):
             return self.send_preview_asset(path, head_only=True)
         if path in PAGES or ART.fullmatch(path):
             return super().do_HEAD()
@@ -178,6 +180,8 @@ class PreviewHandler(server.Handler):
 
     def reply(self, data, status=200):
         path = urlsplit(self.path).path
+        if status == 200 and path == "/api/client-config":
+            data["staffWeb"] = False
         if status == 200 and path == "/api/reserve" and "code" in data:
             user = data["user"]
             with server.connect() as db:

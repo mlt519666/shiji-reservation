@@ -361,7 +361,19 @@
   font:520 clamp(11px,3.5vw,14px)/1.25 var(--customer-font);
   font-synthesis:none;max-width:100%;overflow-wrap:anywhere;
 }
-.mine-admin-link {display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:13px;color:#244773;margin:0 0 12px}
+.entry-page {min-height:100dvh;display:grid;place-items:start center;padding:clamp(24px,9vh,80px) 16px 24px}
+.entry-shell {width:min(100%,390px);padding:0}
+.entry-brand {display:flex;align-items:center;gap:13px;padding:16px;background:linear-gradient(135deg,#cce8ff,#ede0ff);border:2px solid white;border-radius:20px;color:#203d73}
+.entry-brand h1 {margin:0;font:800 clamp(23px,7vw,32px)/1.25 var(--customer-font)}
+.entry-brand .brand-mark {width:44px;height:44px;flex:none}
+.entry-panel {margin-top:14px;padding:16px;border:1px solid #b6d1ef;border-radius:19px;background:#fff;box-shadow:0 5px #c6daf3}
+.entry-choices {display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px}
+.entry-choices button {min-height:44px;padding:5px 8px;border-radius:10px;background:#eaf3fd;color:#284878;font:700 14px/1.25 var(--customer-font)}
+.entry-choices button[aria-pressed=true],.entry-panel .primary {background:#28549d;color:#fff}
+.entry-panel label {display:block;margin-bottom:4px;font-weight:700}
+.entry-panel input {font-size:16px;color:#213b61}
+.entry-panel p {margin:8px 0;color:#37506f}
+#entryMessage:empty {display:none}
 .mine-grid .dock-icon{
   width:34px;height:32px;color:var(--tile-ink);border-color:var(--tile-depth);overflow:hidden;
   background:linear-gradient(150deg,#f7fbff 12%,var(--tile) 45%,#fff 53%,var(--tile-depth));

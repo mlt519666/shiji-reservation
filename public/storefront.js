@@ -2,6 +2,10 @@ const activityDialog = $('activityDialog');
 const mineDialog = $('mineDialog');
 const productDialog = $('productDialog');
 const cartDialog = $('cartDialog');
+$('leaveShop').onclick = () => {
+  sessionStorage.removeItem('shiji-shop-entry');
+  location.replace('/');
+};
 const startup = $('startup');
 let sessionsSettled = false;
 let catalogSettled = false;

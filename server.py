@@ -510,7 +510,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path=='/api/client-config':
                 with connect() as db:template=reminders.config(db)['templateId']
                 return self.reply({'authMode':'wechat' if customer_auth.required() or wechat.configured() else 'demo',
-                    'wechatConfigured':wechat.configured(),'privacyVersion':customer_auth.PRIVACY_VERSION,'reminderTemplateId':template,'smsConfigured':sms.configured(),'riskEnabled':os.environ.get('WECHAT_RISK_ENABLED')=='1'})
+                    'staffWeb':True,'wechatConfigured':wechat.configured(),'privacyVersion':customer_auth.PRIVACY_VERSION,'reminderTemplateId':template,'smsConfigured':sms.configured(),'riskEnabled':os.environ.get('WECHAT_RISK_ENABLED')=='1'})
             if url.path in ('/api/demo-shop/catalog','/api/demo-shop/orders','/api/demo-shop/feed','/api/demo-shop/reveal','/api/demo-shop/batch'):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'门店商品暂未开放'},404)

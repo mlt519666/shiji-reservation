@@ -51,9 +51,34 @@ async function testReservation() {
   assert.equal(get('activityTicket').hidden,false);
   assert.equal(get('reserve').hidden,true);
 }
-function harness(file){const nodes=new Map();function node(){return {value:'',textContent:'',disabled:false,open:false,children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=[...items]},addEventListener(){},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},getBoundingClientRect(){return {}},style:{}};}const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};let timers=0;const context=vm.createContext({$,document:{getElementById:$,createElement:node,createTextNode:t=>t},window:{addEventListener(){}},navigator:{},fetch:async()=>({ok:true,json:async()=>({authMode:'demo'})}),setTimeout:()=>++timers,clearTimeout(){},setInterval:()=>++timers,clearInterval(){},AbortSignal,URLSearchParams,Date,Error,console,localStorage:{getItem:()=>null},memberDialog:{open:false},loadMember:async()=>{}});vm.runInContext(fs.readFileSync(file,'utf8'),context);return {context,$,timers:()=>timers};}
+function harness(file,extra={}){const nodes=new Map();function node(){return {value:'',textContent:'',disabled:false,open:false,children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=[...items]},addEventListener(){},setAttribute(){},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},getBoundingClientRect(){return {}},style:{}};}const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};let timers=0;const context=vm.createContext({$,document:{getElementById:$,createElement:node,createTextNode:t=>t},window:{addEventListener(){}},navigator:{},fetch:async()=>({ok:true,json:async()=>({authMode:'demo'})}),setTimeout:()=>++timers,clearTimeout(){},setInterval:()=>++timers,clearInterval(){},AbortSignal,URLSearchParams,Date,Error,console,localStorage:{getItem:()=>null},memberDialog:{open:false},loadMember:async()=>{},sessionStorage:{getItem:()=>null},...extra});vm.runInContext(fs.readFileSync(file,'utf8'),context);return {context,$,timers:()=>timers};}
 (async()=>{
  await testReservation();
+ const redirects=[],names=new Map(),entries=new Map();
+ const login=harness('public/entry.js',{
+   location:{replace:path=>redirects.push(path)},
+   localStorage:{getItem:key=>names.get(key),setItem:(key,val)=>names.set(key,val)},
+   sessionStorage:{setItem:(key,val)=>entries.set(key,val),removeItem:key=>entries.delete(key)},
+   fetch:async(path,options)=>path.endsWith('/client-config')?
+     {ok:true,json:async()=>({authMode:'demo',staffWeb:true})}:
+     options.headers.Authorization==='Bearer sample-operator'?
+       {ok:true,json:async()=>({actor:{role:'operator'}})}:
+       {ok:false,json:async()=>({error:'凭证无效'})},
+ });
+ const submit={preventDefault(){}};
+ await vm.runInContext('loadEntry()',login.context);
+ login.$('entryCredential').value='wrong';
+ await login.$('staffEntry').onsubmit(submit);
+ assert.equal(redirects.length,0);
+ login.$('entryCredential').value='sample-operator';
+ await login.$('staffEntry').onsubmit(submit);
+ assert.equal(redirects.at(-1),'/admin.html');
+ assert.equal(entries.get('shiji-staff-entry'),'sample-operator');
+ login.$('entryNickname').value='  旧会员  ';
+ login.$('customerEntry').onsubmit(submit);
+ assert.equal(redirects.at(-1),'/shop.html');
+ assert.equal(names.get('demoUser'),'旧会员');
+ assert.equal(entries.has('shiji-staff-entry'),false);
  const reminders=harness('public/reminders.js');reminders.$('myReminders').append('old-user-record');await reminders.context.loadReminders();assert.equal(reminders.$('myReminders').children.length,0);
  reminders.$('user').value='member';const first=deferred(),second=deferred();let count=0;reminders.context.reminderApi=()=>++count===1?first.promise:second.promise;const p1=reminders.context.loadReminders();vm.runInContext('reminderPage=2',reminders.context);const p2=reminders.context.loadReminders();second.resolve({items:[],page:2,total:21,size:20});await p2;first.resolve({items:[],page:1,total:21,size:20});await p1;assert.equal(reminders.$('reminderPage').textContent,'2 / 2');
  const stale=deferred();reminders.context.reminderApi=()=>stale.promise;const initial=reminders.context.loadReminders();await reminders.context.reminderAction(async()=>{throw Error('本场已开放');});stale.resolve({items:[],page:1,total:0,size:20});await initial;assert.equal(reminders.$('reminderMessage').textContent,'本场已开放');
