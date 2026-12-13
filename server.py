@@ -206,6 +206,9 @@ def create_backup(prefix='backup'):
         with connect() as db:
             cloud_database.save_file(db,'backups',path)
         return name
+    except Exception as error:
+        print('Backup failed: '+type(error).__name__+' '+str(error)[:500],file=sys.stderr,flush=True)
+        raise
     finally:
         temporary.unlink(missing_ok=True)
 
