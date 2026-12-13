@@ -1,4 +1,4 @@
-"""Build the three customer fonts from the OFL Noto Sans SC variable TTF."""
+"""Build the customer fonts from the OFL Noto Sans SC variable TTF."""
 
 import argparse
 from pathlib import Path
@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FONTS = (
     ("Street Ink", "street-ink", 900),
     ("Glitch Drive", "glitch-drive", 850),
-    ("Street Text", "street-text", 480),
+    ("Street Text", "street-text", 520),
+    ("Ticket Price", "ticket-price", 820),
 )
 
 
@@ -73,7 +74,14 @@ def cut_glyph(glyph, glyph_set, style, is_han):
     glyph.draw(outline.getPen(glyph_set))
     left, bottom, right, top = outline.bounds
     height = top - bottom
-    shear = {"street-ink": .20, "glitch-drive": .13, "street-text": .045}[style]
+    shear = {"street-ink": .20, "glitch-drive": .13, "street-text": 0, "ticket-price": .14}[style]
+    if style == "ticket-price" and height > 350:
+        bevel = polygon([
+            (right - (right - left) * .22, top + 4),
+            (right + 6, top + 4),
+            (right + 6, top - height * .14),
+        ])
+        outline = pathops.op(outline, bevel, pathops.PathOp.DIFFERENCE)
     if style == "street-ink" and is_han and height > 350:
         outline = ink_outline(outline)
     if style == "glitch-drive" and is_han and height > 350:
@@ -110,7 +118,7 @@ def build(source, family, style, weight):
     options.flavor = "woff"
     with TTFont(source) as font:
         selection = subset.Subsetter(options=options)
-        selection.populate(text=customer_characters())
+        selection.populate(text="¥￥0123456789.,/元每抽积分" if style == "ticket-price" else customer_characters())
         selection.subset(font)
         instantiateVariableFont(font, {"wght": weight}, inplace=True)
         rename(font, family)
@@ -127,7 +135,8 @@ def build(source, family, style, weight):
             try:
                 replacements[name] = cut_glyph(glyph_set[name], glyph_set, style, name in han)
             except pathops.PathOpsError:
-                replacements[name] = cut_glyph(glyph_set[name], glyph_set, style, False)
+                fallback_style = "street-text" if style == "ticket-price" else style
+                replacements[name] = cut_glyph(glyph_set[name], glyph_set, fallback_style, False)
         for name, glyph in replacements.items():
             glyf[name] = glyph
             glyph.recalcBounds(glyf)

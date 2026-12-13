@@ -33,7 +33,11 @@ $('openPrivacy').onclick = async () => {
   $('privacyDialog').showModal();
   try {
     const p = await reminderApi('privacy');
-    content.textContent = [p.operator,p.contact,...p.purposes,p.rights,'版本：'+p.version].join('\n\n');
+    content.replaceChildren(...[p.operator,p.contact,...p.purposes,p.rights,'版本：'+p.version].map(text => {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      return paragraph;
+    }));
   } catch {
     content.textContent = '隐私说明加载失败，请关闭后重新打开。';
   }

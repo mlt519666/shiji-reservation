@@ -21,21 +21,21 @@ let mineRequest = 0;
 let productBusy = false;
 let activeProduct = null;
 
-function selectActivity(id) {
-  if (!id || busy || Number($('session').value) === id) return;
-  $('session').value = String(id);
-  $('session').onchange();
-}
-
 function showActivity(panel, id) {
   const wasOpen = activityDialog.open;
-  selectActivity(id);
+  if (id && id !== selected) chooseSession(id);
   const booking = panel === 'booking';
-  activityDialog.querySelector('.event-card').hidden = booking;
-  activityDialog.querySelector('.reserve-card').hidden = !booking;
+  $('activitySelection').hidden = booking;
+  $('activityConfirmation').hidden = !booking;
+  $('activityNext').hidden = booking;
   $('activityDetails').setAttribute('aria-pressed', String(!booking));
   $('activityBooking').setAttribute('aria-pressed', String(booking));
+  updateActivityTicket();
   if (!activityDialog.open) activityDialog.showModal();
+  if (!wasOpen || activityDialog.dataset.panel !== panel) {
+    activityDialog.querySelector('.member-content').scrollTop = 0;
+    activityDialog.dataset.panel = panel;
+  }
   if (booking || !wasOpen) sync();
 }
 
@@ -46,6 +46,19 @@ hero.onclick = event => {
 };
 $('tabActivity').onclick = $('activityDetails').onclick = () => showActivity('details');
 $('activityBooking').onclick = () => showActivity('booking');
+$('activityNext').onclick = () => {
+  showActivity('booking');
+  $('activityBooking').focus();
+};
+$('activityMyBookings').onclick = () => {
+  activityDialog.close();
+  loadMine('bookings');
+  mineDialog.showModal();
+};
+$('activityTicket').onclick = () => {
+  activityDialog.close();
+  openMember();
+};
 $('closeActivity').onclick = () => activityDialog.close();
 $('activityReminder').onclick = () => $('openReminders').click();
 
@@ -81,6 +94,7 @@ function renderSlide(animate = false) {
   $('heroKind').textContent = product ? '门店精选' : '门店快闪';
   $('heroTitle').textContent = product?.title || activity?.title || '把小小快乐装进口袋';
   $('heroPlace').textContent = product ? yuan(product.cents) + ' / 抽' : (activity?.location || '免费预约，到店相见');
+  $('heroPlace').classList.toggle('money-amount', Boolean(product));
   $('heroCta').textContent = product ? '查看商品 ›' : '查看活动 ›';
   if (!animate) return;
   hero.classList.remove('is-rotating');
@@ -191,7 +205,7 @@ function photo(product, loading = 'lazy') {
 
 function drawPrice(cents) {
   const price = element('span', undefined, 'shop-price draw-price');
-  price.append(element('strong', yuan(cents)), element('span', '每抽'));
+  price.append(element('strong', yuan(cents), 'money-amount'), element('span', '每抽'));
   return price;
 }
 
@@ -227,7 +241,8 @@ function pendingShopRequest(id) {
 function updateCartControls(items) {
   const selected = items.filter(item => cartSelection.has(item.id));
   $('cartFooter').hidden = !items.length;
-  $('cartTotal').textContent = '已选 ' + selected.length + ' 件 · ' + yuan(selected.reduce((sum,item) => sum + item.cents,0));
+  $('cartTotal').replaceChildren('已选 ' + selected.length + ' 件 · ',
+    element('strong', yuan(selected.reduce((sum,item) => sum + item.cents,0)), 'money-amount'));
   $('checkoutAll').textContent = checkoutQuote ? '确认测试付款' : '一键结算';
   $('checkoutAll').hidden = organizingCart;
   $('checkoutAll').disabled = cartBusy || !selected.length;
@@ -615,9 +630,11 @@ function showProduct(product, order = null, checkout = false) {
   };
   function render() {
     add.hidden = Boolean(order) || checkout;
-    action.textContent = !checkout && !order ? '购买' :
-      !order?.paid_at ? '确认测试付款 · ' + yuan(order?.cents ?? product.cents) :
-      !order.variant ? '抽取款式' : '已完成抽取';
+    if ((checkout || order) && !order?.paid_at) {
+      action.replaceChildren('确认测试付款 · ', element('strong', yuan(order?.cents ?? product.cents), 'money-amount'));
+    } else {
+      action.textContent = !order ? '购买' : !order.variant ? '抽取款式' : '已完成抽取';
+    }
     notice.hidden = (!checkout && !order) || Boolean(order?.paid_at);
     share.hidden = !order?.paid_at || Boolean(order.variant);
     reveal.hidden = order?.variant_index !== 2;
@@ -682,7 +699,9 @@ productDialog.addEventListener('cancel', event => {if (productBusy) event.preven
 let mineSection = 'bookings';
 function mineRow(title, description, label, handler) {
   const row = element('article', undefined, 'mine-entry');
-  row.append(element('strong',title), element('p',description));
+  const summary = element('p');
+  summary.append(...[].concat(description));
+  row.append(element('strong',title), summary);
   if (handler) {
     const button = element('button',label,'soft-button');
     button.onclick = handler;
@@ -730,8 +749,8 @@ async function loadMine(section) {
   }
   if (section === 'bookings') {
     for (const item of demoBookings()) {
-      content.append(mineRow(item.title, item.location + ' · ' + timestamp(item.starts), '查看入场凭证', () => {
-        selectActivity(item.id);
+      content.append(mineRow(item.title, item.location + (item.visit_start ? ' · ' + formatEventTime(item.visit_start) : ''), '查看入场凭证', () => {
+        if (item.id !== selected) chooseSession(item.id);
         openMember();
       }));
     }
@@ -770,7 +789,7 @@ async function loadMine(section) {
         continue;
       }
       const status = order.variant ? '已抽取' : order.paid_at ? '待抽取' : '待付款';
-      content.append(mineRow(order.title, yuan(order.cents) + ' · ' + status,
+      content.append(mineRow(order.title, [element('strong', yuan(order.cents), 'money-amount'), ' · ' + status],
         '查看订单', async () => {
           try {
             const product = shopProducts.get(order.product) ||
@@ -803,7 +822,7 @@ mineDialog.querySelectorAll('[data-mine]').forEach(button => {
       const code = personalTicket();
       if (!ticketCode && code) {
         const booking = demoBookings().find(item => localStorage.getItem('ticket:' + item.id + ':' + $('user').value.trim()) === code);
-        if (booking) selectActivity(booking.id);
+        if (booking && booking.id !== selected) chooseSession(booking.id);
       }
       openMember();
       if (section === 'points') showPointsHistory(true);

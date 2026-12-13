@@ -1,6 +1,7 @@
-@font-face{font-family:'Shiji Street Text';src:url('/fonts/shiji-street-text.woff') format('woff');font-display:swap}
-@font-face{font-family:'Shiji Street Ink';src:url('/fonts/shiji-street-ink.woff') format('woff');font-display:swap}
-@font-face{font-family:'Shiji Glitch Drive';src:url('/fonts/shiji-glitch-drive.woff') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Street Text';src:url('/fonts/shiji-street-text.woff?v=2') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Street Ink';src:url('/fonts/shiji-street-ink.woff?v=2') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Glitch Drive';src:url('/fonts/shiji-glitch-drive.woff?v=2') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Ticket Price';src:url('/fonts/shiji-ticket-price.woff') format('woff');font-display:swap}
 :root{
   --customer-font:'Shiji Street Text','PingFang SC','Microsoft YaHei',sans-serif;
   --ink-font:'Shiji Street Ink',var(--customer-font);
@@ -726,12 +727,10 @@ button:hover .nav-art img,button:focus-visible .nav-art img {transform:scale(1.1
   color:#fff5d9;
   text-shadow:0 2px #6460b5,0 4px #202255,0 0 16px #afd3ff;
 }
-#mallDialog[open] #mallTitle {animation:mall-title-arrival 1.75s both}
+#mallDialog[open] #mallTitle {animation:mall-title-arrival .45s ease-out both}
 @keyframes mall-title-arrival {
-  0% {opacity:.08;transform:perspective(320px) translateZ(-74px) rotateX(32deg);letter-spacing:.16em}
-  30% {opacity:1;transform:perspective(320px) translateZ(9px)}
-  47% {opacity:.38}
-  74%,100% {opacity:1;transform:none;letter-spacing:normal}
+  0% {transform:perspective(320px) translateZ(-24px) rotateX(12deg)}
+  100% {transform:none}
 }
 #mallRewards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2.8vw,14px)}
 #mallRewards .empty {grid-column:1/-1}
@@ -886,6 +885,133 @@ button,.pixel,.shop-item strong,.reward-info h3,.draw-price strong,
 #pointsHistory #pointsHistoryTitle {letter-spacing:.05em;text-shadow:1px 1px #331a66}
 .purchase-actions button,.cart-emblem,#checkoutAll {letter-spacing:.025em}
 #code,#rewardCode,.point-time,.point-balance {font-family:var(--customer-font);font-variant-numeric:tabular-nums}
+/* Financial amounts use beveled, continuous outlines for easy comparison. */
+.money-amount,.draw-price .money-amount,.shop-item .draw-price .money-amount,
+.draw-price > span,.reward-cost {
+  font-family:'Shiji Ticket Price',var(--customer-font);
+  font-synthesis:none;
+  white-space:nowrap;
+}
+.draw-price .money-amount,.shop-item .draw-price .money-amount {
+  font-size:clamp(18px,5.2vw,24px);
+  text-shadow:0 2px #101f3b;
+}
+.draw-price > span {font-size:11px;color:#fff0bf}
+.money-amount {font-variant-numeric:tabular-nums}
+
+dialog > .dialog-header h2,
+:is(#cartDialog,#activityDialog,#memberDialog,#mallDialog,#mineDialog,#revealDialog) > .dialog-header h2 {
+  font:700 clamp(19px,5.6vw,25px)/1.32 var(--customer-font);
+  text-shadow:none;
+  overflow-wrap:anywhere;
+}
+dialog > .dialog-header button {
+  flex:none;
+  color:#273d65;
+  font-family:var(--customer-font);
+}
+dialog :is(.location,.point-time,.point-money,.point-balance,.feedback,.empty,.member-name,.ticket-caption),
+:is(#ticketStatus,#rewardTicketStatus) {color:#3f5976}
+.rules-dialog .dialog-header {
+  gap:10px;
+  color:#213454;
+  background:#edf4fd;
+}
+.rules-content {
+  color:#273d56;
+  padding:16px 20px 22px;
+  font-size:14px;
+  line-height:1.8;
+  overflow-wrap:anywhere;
+}
+.rules-content h3 {color:#264d81;margin:16px 0 3px}
+.rules-content h3:first-child {margin-top:0}
+#privacyContent p + p {margin-top:12px;padding-top:12px;border-top:1px solid #d9e5f2}
+
+#activityDialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+#activityDialog .member-content {
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:12px clamp(11px,4vw,20px) 16px;
+  background:radial-gradient(ellipse at 100% 0,#ffd590,transparent 68%),linear-gradient(155deg,#e8edff,#fff3d9);
+}
+#activityDialog .activity-entries {grid-template-columns:1.1fr 1fr 1fr;gap:6px;margin-bottom:12px}
+#activityDialog .activity-entries button {
+  display:flex;align-items:center;justify-content:center;gap:3px;
+  margin:0;padding:5px 3px;min-height:44px;
+  font:700 clamp(11px,3.35vw,13px)/1.25 var(--customer-font);
+}
+#activityMyBookings img {width:17px;height:17px;border-radius:5px}
+#activityDialog .event-poster {
+  min-height:clamp(169px,49vw,215px);
+  border-color:#f9cc66;
+  box-shadow:0 4px 0 #b7756b6b;
+}
+#activityDialog .event-poster::before {background:linear-gradient(0deg,#142953 4%,#152a5c54 68%,transparent)}
+#activityDialog .event-poster-copy h3 {font-size:clamp(23px,7vw,31px);overflow-wrap:anywhere}
+#activityDialog .event-card,#activityDialog .event-info,#activityDialog .reserve-card {
+  padding:13px;
+  border-radius:16px;
+  color:#253c63;
+}
+#activityDialog .event-card {background:linear-gradient(145deg,#eaffd5,#fffaf0);border:1px solid #9dcc81}
+#activityDialog .section-heading {margin:0 0 8px}
+#activityDialog .section-heading span {font-size:11px;color:#385960}
+.event-venues {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.event-venues button {
+  min-height:44px;
+  padding:6px;
+  border:1px solid #95b39c;
+  border-radius:9px;
+  color:#264257;
+  background:#fffefd;
+  font:700 13px/1.4 var(--customer-font);
+  overflow-wrap:anywhere;
+}
+.event-venues button[aria-pressed=true] {background:#234d73;border-color:#234d73;color:#fff;box-shadow:0 2px #163652}
+.event-venues button:only-child {grid-column:1/-1}
+#eventSessionPicker {margin-top:12px}
+#eventSessionPicker label {display:block;margin-bottom:4px;font-weight:700}
+.event-venue-card {
+  display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:9px;
+  padding:11px;border:1px solid #f1c57e;border-radius:14px;
+  color:#382f55;background:#fff0cc;
+}
+.event-venue-card h3,.event-venue-card p {margin:0;overflow-wrap:anywhere}
+.event-venue-card h3 {font-size:12px}
+.event-venue-card a {padding:8px 6px;min-height:38px;color:#254b80;text-decoration:underline;text-underline-offset:3px;font-size:12px}
+.event-pin {
+  justify-self:center;
+  width:20px;height:20px;
+  border:5px solid #b43c6b;border-radius:50% 50% 8% 50%;
+  transform:translateY(-2px) rotate(45deg);box-shadow:2px 2px #7e3b6e;
+}
+.event-info {background:#fff9f5;border-color:#e2a3b8}
+.event-info-heading {display:flex;align-items:center;gap:7px}
+.event-info-heading img {width:31px;height:31px;border-radius:9px}
+.event-info-heading h3 {margin:0;font:700 16px/1.4 var(--customer-font)}
+.event-info dl {margin:7px 0 0}
+.event-info dl div {display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:7px;padding:6px 0}
+.event-info dt {font-weight:700}
+.event-info dd {margin:0;overflow-wrap:anywhere}
+.event-info details {margin-top:5px;padding-top:7px;color:#334d6f;font-size:13px}
+.event-info summary {font-weight:700;color:#304774;min-height:36px;padding-top:7px}
+.event-info details p {margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#activityDialog #activityReminder {margin-top:10px}
+#activityDialog .reserve-card label {color:#344c72;font-size:13px}
+.activity-footer {
+  padding:8px clamp(11px,4vw,20px) max(12px,env(safe-area-inset-bottom));
+  border-top:1px solid #c1d2ed;
+  background:#f5f8ff;
+}
+.activity-footer .feedback {min-height:0;margin:0 0 5px}
+.activity-footer .feedback:empty {display:none}
+#activityDialog .activity-footer .primary {
+  min-height:45px;margin:0;padding:8px 10px;
+  background:linear-gradient(120deg,#2044a9,#6a34a4);
+  box-shadow:0 3px #28376e;color:#fff;
+}
+#activityDialog .activity-footer .primary:disabled {background:#dce3f1;color:#405474;box-shadow:none}
 @media(prefers-reduced-motion:no-preference) {
   .hero-activity[data-palette=product].is-rotating .hero-title {animation:glitch-title-arrival .42s ease-out both}
   @keyframes glitch-title-arrival {

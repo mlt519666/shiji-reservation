@@ -1,7 +1,59 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+async function testReservation() {
+  const nodes = new Map();
+  const storage = new Map();
+  const node = () => ({
+    value:'', hidden:false, dataset:{}, children:[], attrs:{},
+    setAttribute(key,value) {this.attrs[key]=value;},
+    getAttribute(key) {return this.attrs[key];},
+    removeAttribute(key) {delete this.attrs[key];},
+    replaceChildren(...children) {this.children=children;},
+    addEventListener() {}, focus() {},
+  });
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id,node());
+    return nodes.get(id);
+  };
+  const sessions = [
+    {id:1,title:'云兔场',location:'北门店',starts:0,remaining:3},
+    {id:2,title:'夜间场',location:'北门店',starts:0,remaining:2},
+    {id:3,title:'海豹场',location:'南门店',starts:0,remaining:1},
+  ];
+  let request;
+  const context = vm.createContext({
+    document:{getElementById:get,createElement:node,addEventListener() {}},
+    window:{addEventListener() {}}, setInterval() {}, URLSearchParams, AbortSignal,
+    localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,String(value))},
+    fetch:async (url,options) => {
+      if (url === '/api/reserve') request = JSON.parse(options.body);
+      const current = sessions.find(item=>url.endsWith('=' + item.id));
+      return {ok:true,json:async()=>current ? {...current,serverTime:Date.now()} :
+        url === '/api/sessions' ? sessions : {code:'booking-code'}};
+    },
+  });
+  vm.runInContext(fs.readFileSync('public/app.js','utf8'),context);
+  await vm.runInContext('sessionsReady',context);
+  assert.equal(get('eventVenues').children.length,2);
+  assert.equal(get('session').children.length,2);
+  get('session').value = '2';
+  get('session').onchange();
+  assert.equal(get('title').textContent,'夜间场');
+  get('eventVenues').children[1].onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('title').textContent,'海豹场');
+  assert.equal(get('eventSessionPicker').hidden,true);
+  assert.equal(get('remaining').textContent,1);
+  get('user').value = '预约流程';
+  await get('reserve').onclick();
+  assert.equal(request.session,3);
+  assert.equal(storage.get('ticket:3:预约流程'),'booking-code');
+  assert.equal(get('activityTicket').hidden,false);
+  assert.equal(get('reserve').hidden,true);
+}
 function harness(file){const nodes=new Map();function node(){return {value:'',textContent:'',disabled:false,open:false,children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=[...items]},addEventListener(){},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},getBoundingClientRect(){return {}},style:{}};}const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};let timers=0;const context=vm.createContext({$,document:{getElementById:$,createElement:node,createTextNode:t=>t},window:{addEventListener(){}},navigator:{},fetch:async()=>({ok:true,json:async()=>({authMode:'demo'})}),setTimeout:()=>++timers,clearTimeout(){},setInterval:()=>++timers,clearInterval(){},AbortSignal,URLSearchParams,Date,Error,console,localStorage:{getItem:()=>null},memberDialog:{open:false},loadMember:async()=>{}});vm.runInContext(fs.readFileSync(file,'utf8'),context);return {context,$,timers:()=>timers};}
 (async()=>{
+ await testReservation();
  const reminders=harness('public/reminders.js');reminders.$('myReminders').append('old-user-record');await reminders.context.loadReminders();assert.equal(reminders.$('myReminders').children.length,0);
  reminders.$('user').value='member';const first=deferred(),second=deferred();let count=0;reminders.context.reminderApi=()=>++count===1?first.promise:second.promise;const p1=reminders.context.loadReminders();vm.runInContext('reminderPage=2',reminders.context);const p2=reminders.context.loadReminders();second.resolve({items:[],page:2,total:21,size:20});await p2;first.resolve({items:[],page:1,total:21,size:20});await p1;assert.equal(reminders.$('reminderPage').textContent,'2 / 2');
  const stale=deferred();reminders.context.reminderApi=()=>stale.promise;const initial=reminders.context.loadReminders();await reminders.context.reminderAction(async()=>{throw Error('本场已开放');});stale.resolve({items:[],page:1,total:0,size:20});await initial;assert.equal(reminders.$('reminderMessage').textContent,'本场已开放');

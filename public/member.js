@@ -48,12 +48,18 @@ async function loadMember(silent=false) {
       const detail = document.createElement('div');
       for (const [className,text] of [
         ['point-store',publicActivityLocation(entry.store)],
-        ['point-money',(entry.kind === 'earn' ? '消费 ' : entry.kind === 'refund' ? '退回 ' : '抵扣 ') + (entry.amount_cents/100).toFixed(2) + ' 元'],
+        ['point-money',entry.kind === 'earn' ? '消费 ' : entry.kind === 'refund' ? '退回 ' : '抵扣 '],
         ['point-time',timestamp(entry.created)]
       ]) {
         const line = document.createElement('div');
         line.className = className;
         line.textContent = text;
+        if (className === 'point-money') {
+          const amount = document.createElement('strong');
+          amount.className = 'money-amount';
+          amount.textContent = (entry.amount_cents / 100).toFixed(2) + ' 元';
+          line.append(amount);
+        }
         detail.append(line);
       }
       const amount = document.createElement('div');
