@@ -12,7 +12,7 @@ import sys
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / ".preview" / "mobile"
+DATA = Path(os.environ.get("SHIJI_PREVIEW_DATA_DIR", ROOT / ".preview" / "mobile")).resolve()
 DATA.mkdir(parents=True, exist_ok=True)
 os.chdir(ROOT)
 os.environ.update(
@@ -20,7 +20,7 @@ os.environ.update(
     BACKUP_DIR=str(DATA / "backups"),
     EXPORT_DIR=str(DATA / "exports"),
     UPLOAD_DIR=str(DATA / "uploads"),
-    ADMIN_TOKEN=secrets.token_urlsafe(32),
+    ADMIN_TOKEN=os.environ.get("SHIJI_PREVIEW_SIGNING_KEY") or secrets.token_urlsafe(32),
     APP_ENV="staging",
 )
 for key in tuple(os.environ):
@@ -51,7 +51,7 @@ PAGES = {
     "/", "/index.html", "/customer.css", "/app.js", "/member.js", "/mall.js",
     "/reminders.js", "/storefront.js",
 }
-ART = re.compile(r"/(?:ui-art|shop-art)/[a-z0-9-]+\.webp|/fonts/[a-z0-9-]+\.woff2")
+ART = re.compile(r"/(?:ui-art|shop-art)/[a-z0-9-]+\.webp|/fonts/[a-z0-9-]+\.woff2?")
 CUSTOMER_SCRIPTS = ("app.js", "member.js", "mall.js", "reminders.js", "storefront.js")
 SCRIPT_TAGS = re.compile(
     r'<script src="/(' + "|".join(re.escape(name) for name in CUSTOMER_SCRIPTS)
@@ -79,7 +79,7 @@ class PreviewHandler(server.Handler):
         if getattr(self, "new_device", None):
             self.send_header(
                 "Set-Cookie",
-                f"shiji-preview={self.new_device}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800",
+                f"shiji-preview={self.new_device}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000",
             )
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
@@ -180,7 +180,9 @@ class PreviewHandler(server.Handler):
 
 
 if __name__ == "__main__":
+    bind = os.environ.get("SHIJI_PREVIEW_BIND", "127.0.0.1")
+    port = int(os.environ.get("PORT", "8098"))
     seed()
-    with server.WorkerServer(("127.0.0.1", 8098), PreviewHandler, max_workers=12) as http:
-        print("Mobile preview ready on 127.0.0.1:8098", flush=True)
+    with server.WorkerServer((bind, port), PreviewHandler, max_workers=12) as http:
+        print(f"Mobile preview ready on {bind}:{port}", flush=True)
         http.serve_forever()
