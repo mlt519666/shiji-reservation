@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!requirements.txt
+!*.py
+!*.js
+!public/
+!public/**
+public/uploads/
+!shop_reveals/
+!shop_reveals/**

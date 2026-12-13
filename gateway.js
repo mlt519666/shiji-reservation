@@ -201,7 +201,7 @@ const server = http.createServer(async (request, response) => {
 });
 server.requestTimeout = 15000;
 server.headersTimeout = 15000;
-server.listen({port: edgeBinary?0:Number(process.env.FRONTEND_PORT || 8000), host: '127.0.0.1', backlog: 2147483647}, async () => {
+server.listen({port: edgeBinary?0:Number(process.env.FRONTEND_PORT || 8000), host: process.env.APP_BIND || '127.0.0.1', backlog: 2147483647}, async () => {
   try{
     if(edgeBinary)edge=await require('./edge')[process.env.EDGE_KIND==='go'?'startNative':'start'](edgeBinary,server.address().port,Number(process.env.FRONTEND_PORT||8000));
     console.log(edge?edge.port:server.address().port);

@@ -1,6 +1,7 @@
 import json, sqlite3, secrets, time, os, csv, io
 import subprocess
 import queue
+import cloud_database
 import points
 import mall
 import shop_demo
@@ -53,7 +54,7 @@ def connect():
     with DATA_LOCK:
         if SHARED_DB is None or SHARED_PATH != DB:
             if SHARED_DB is not None: SHARED_DB.close()
-            SHARED_DB=sqlite3.connect(DB,timeout=20,check_same_thread=False)
+            SHARED_DB=cloud_database.connect(DB,timeout=20,check_same_thread=False)
             SHARED_DB.row_factory=sqlite3.Row
             SHARED_PATH=DB
         with SHARED_DB:
@@ -67,7 +68,7 @@ def close_database():
 
 @contextmanager
 def database():
-    db = sqlite3.connect(DB, timeout=20)
+    db = cloud_database.connect(DB, timeout=20)
     db.row_factory = sqlite3.Row
     try:
         with db:
@@ -93,7 +94,9 @@ def read_ticket(token):
 def initialize():
     STATUS_CACHE.clear()
     with connect() as db:
-        db.executescript("""PRAGMA journal_mode=WAL;
+        if not os.environ.get('TURSO_DATABASE_URL'):
+            db.execute('PRAGMA journal_mode=WAL')
+        db.executescript("""
         CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY,title TEXT,location TEXT,starts INTEGER,capacity INTEGER,paused INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,user TEXT,session INTEGER,code TEXT UNIQUE,status TEXT DEFAULT 'reserved',created INTEGER,UNIQUE(user,session));
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY,action TEXT,detail TEXT,created INTEGER);
@@ -137,6 +140,7 @@ def initialize():
         db.executescript("""
         CREATE INDEX IF NOT EXISTS logs_archive_created ON logs(archived,created);
         CREATE TABLE IF NOT EXISTS verification_ops(id TEXT PRIMARY KEY,owner TEXT,booking TEXT,response TEXT,created INTEGER);
+        CREATE TABLE IF NOT EXISTS cloud_files(category TEXT NOT NULL,name TEXT NOT NULL,data BLOB NOT NULL,PRIMARY KEY(category,name));
         """)
         if not db.execute("SELECT 1 FROM sessions").fetchone():
             db.execute("INSERT INTO sessions(id,title,location,starts,capacity,paused) VALUES(1,?,?,?,?,0)", ('冬日收藏家快闪', '上海 · 静安体验店', int(time.time()*1000)+60000, 100))
@@ -194,6 +198,8 @@ def create_backup(prefix='backup'):
             target=BACKUP_DIR/'media'/source.name
             if not target.exists(): copy_asset(source,target)
         temporary.replace(path)
+        with connect() as db:
+            cloud_database.save_file(db,'backups',path)
         return name
     finally:
         temporary.unlink(missing_ok=True)
@@ -227,7 +233,9 @@ def generate_export(job_id):
                 for row in cursor:
                     cells=[str(v) if v is not None else '' for v in row]
                     writer.writerow(["'"+v if v.lstrip().startswith(('=','+','-','@')) else v for v in cells])
-        with connect() as db: db.execute("UPDATE export_jobs SET state='done' WHERE id=?",(job_id,))
+        with connect() as db:
+            cloud_database.save_file(db,'exports',output)
+            db.execute("UPDATE export_jobs SET state='done' WHERE id=?",(job_id,))
     except Exception as error:
         with connect() as db: db.execute("UPDATE export_jobs SET state='failed',error=? WHERE id=?",(str(error),job_id))
     finally:
@@ -259,7 +267,9 @@ def scheduled_backup():
             with database() as db:
                 db.execute('INSERT INTO logs(action,detail,created) VALUES(?,?,?)',('scheduled-backup',json.dumps({'name':name}),now()))
             snapshots=sorted(BACKUP_DIR.glob('auto-*.sqlite'),key=lambda p:p.stat().st_mtime,reverse=True)
-            for snapshot in snapshots[policy['keep']:]: snapshot.unlink()
+            for snapshot in snapshots[policy['keep']:]:
+                with connect() as db:db.execute("DELETE FROM cloud_files WHERE category='backups' AND name=?",(snapshot.name,))
+                snapshot.unlink()
             BACKUP_STATE.update(lastSuccess=now(),lastError=None)
         except (OSError,sqlite3.Error,ValueError) as error:
             BACKUP_STATE['lastError']=str(error)
@@ -846,7 +856,7 @@ class Handler(SimpleHTTPRequestHandler):
                     close_database()
                     with closing(sqlite3.connect(source)) as snapshot:
                         with database() as target:
-                            snapshot.backup(target)
+                            cloud_database.restore(snapshot,target)
                             saved=target.execute("SELECT value FROM settings WHERE key='limits'").fetchone() if target.execute("SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone() else None
                             if saved: RATE_LIMITS.update({k:tuple(v) for k,v in json.loads(saved[0]).items()})
                             target.execute('INSERT INTO logs(action,detail,created) VALUES(?,?,?)',('/api/restore',json.dumps({'actor':actor['name'],'source':name,'safety':safety}),now()))
@@ -972,6 +982,7 @@ class Handler(SimpleHTTPRequestHandler):
                         directory.mkdir(parents=True,exist_ok=True)
                         filename=secrets.token_hex(16)+extension
                         (directory/filename).write_bytes(raw)
+                        cloud_database.save_file(db,'uploads',directory/filename)
                         result={'ok':True,'path':'/uploads/'+filename}
                     elif self.path=='/api/logs/archive':
                         if actor['role']!='super': return self.reply({'error':'仅超级管理员可以归档'},403)
@@ -1065,6 +1076,8 @@ if __name__=='__main__':
     os.environ.setdefault('APP_EDGE','node')
     Handler.strict_customer_accounts=True
     initialize()
+    with connect() as db:
+        cloud_database.hydrate_files(db,{'uploads':UPLOAD_DIR,'backups':BACKUP_DIR,'exports':EXPORT_DIR})
     resume_exports()
     http=AppServer(('127.0.0.1',int(os.environ.get('APP_PORT','8000'))),Handler)
     stop=threading.Event()

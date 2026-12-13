@@ -26,6 +26,21 @@
 
 ## 第一阶段 公网体验环境
 
+### Render 免费计算与 Turso 持久数据库
+
+应用可通过根目录 Dockerfile 部署到 Render 免费 Web Service。云端配置 `TURSO_DATABASE_URL` 与 `TURSO_AUTH_TOKEN`，业务事务直接写入 Turso 的远程主库。Render 的本地文件用于缓存，上传海报、备份和导出文件另存至云数据库，重启时恢复。账号和积分不依赖 Render 的临时磁盘。
+
+```mermaid
+flowchart LR
+  A["手机 / 电脑"] --> B["Render HTTPS · 免费 Web Service"]
+  B --> C["统一登录 · Python + Node"]
+  C --> D["Turso · 账号 / 预约 / 积分 / 文件"]
+```
+
+服务配置使用固定 `ADMIN_TOKEN`，保留既有工作人员账号归属。设置 `STAFF_PASSWORD_ONLY=1`、`APP_ENV=staging`、`APP_WELCOME_SESSION=1`、`APP_WELCOME_POINTS=120`，保留当前在线活动规则。密钥只填写在平台环境变量，不能提交源码。健康检查使用 `/api/sessions`。免费应用可能休眠，首次访问需要等待启动。
+
+迁移前暂停旧入口写入，用 SQLite 在线备份取得最后快照，将所有业务表和已上传文件导入 Turso。逐表比较数据，再测两端。验收时停止本机应用和连接器，验证 Render 地址仍能登录并读取既有数据。发布后再次重启云服务，核对原预约和积分。
+
 ### 无自有域名时使用 workers.dev
 
 Cloudflare Workers 可提供固定 HTTPS 地址。Workers VPC 将请求通过命名连接器转发到现有 Python 服务，账户、预约、积分和上传文件继续保存在源站的持久化目录。源站和连接器需要持续在线。
