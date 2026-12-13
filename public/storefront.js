@@ -96,7 +96,7 @@ $('heroBanner').onerror = () => {
   $('heroBanner').hidden = true;
   $('heroArtwork').classList.remove('with-photo');
 };
-document.addEventListener('sessions-ready', () => {
+sessionsReady.then(() => {
   slide = 0;
   renderSlide();
   sessionsSettled = true;
@@ -157,7 +157,7 @@ async function shopApi(path, data) {
   if (data) headers['Content-Type'] = 'application/json';
   const result = await fetch('/api/demo-shop/' + path, {
     method: data ? 'POST' : 'GET', headers,
-    body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(5000)
+    body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(15000)
   });
   if (result.status === 404 && path.startsWith('catalog?page=')) return {items:[],total:0};
   const payload = await result.json();
