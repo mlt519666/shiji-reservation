@@ -597,38 +597,38 @@
 #mineContent .mine-entry .soft-button,#mineSettings .soft-button{background:#355b9b;color:#fff;border-color:#2d4e88;font-weight:750;margin-top:6px}
 #mineSettings label{display:block;margin-bottom:5px;color:#254878;font-weight:750}
 @media(max-width:350px){.member-tools button{flex-direction:column;gap:2px;min-height:51px}}
-.app-shell main .quick-actions {
-  gap:clamp(7px,2vw,13px);
-  margin:clamp(16px,5vw,25px) 0;
-  padding:5px 0;
-  background:radial-gradient(ellipse at center,#f4faff80,transparent 72%);
+.app-shell > main {padding-top:0}
+.home-intro {
+  --home-surface:#ddedef;
+  margin-inline:-18px;
+  background:linear-gradient(to bottom,var(--home-surface) calc(100% - 28px),#ddedef00);
 }
-.welcome.showcase {
-  overflow:visible;
-  border-bottom-color:transparent;
+.home-intro .welcome.showcase {
+  border:0;
+  border-radius:0;
+  margin:0;
+  background:none;
   box-shadow:none;
 }
-.showcase .hero-activity {
-  padding-bottom:clamp(38px,10vw,48px);
+.home-intro .hero-activity {
+  min-height:clamp(345px,55svh,520px);
+  border-radius:0;
+  padding:24px 22px clamp(74px,12svh,102px);
+  background:transparent;
 }
-.showcase .hero-activity::after,
-.welcome.showcase::after {
-  content:"";
-  position:absolute;
-  pointer-events:none;
+.hero-artwork {
+  mask-image:linear-gradient(#000 0 68%,#000e 76%,#0007 89%,transparent);
 }
-.showcase .hero-activity::after {
-  inset:auto 0 -1px;
-  height:42px;
-  background:linear-gradient(to bottom,transparent,#f7fbff70 51%,#fff 100%);
-  backdrop-filter:blur(6px);
-  mask-image:linear-gradient(to bottom,transparent,#000);
+.showcase .hero-activity::before {
+  mask-image:linear-gradient(#000 0 69%,#000c 81%,transparent 98%);
 }
-.welcome.showcase::after {
-  inset:auto -5px -17px;
-  height:30px;
-  background:radial-gradient(ellipse at center,#fff 0%,#fffc 42%,transparent 76%);
-  filter:blur(6px);
+.hero-copy {position:relative;z-index:1}
+.hero-artwork .shop-photo {top:0;height:100%;transform:none;object-fit:cover}
+.app-shell main .quick-actions {
+  position:relative;
+  gap:clamp(7px,2vw,13px);
+  margin:-32px 18px 0;
+  padding:12px 0 24px;
 }
 .app-shell main .shop-section {margin-top:clamp(18px,5vw,27px)}
 .quick-actions .quick-icon.nav-art,.tab-bar .dock-icon.nav-art {
@@ -649,6 +649,29 @@ button:hover .nav-art img,button:focus-visible .nav-art img {transform:scale(1.1
 #activityDialog .activity-entries {gap:10px;margin-bottom:16px}
 #activityDialog .activity-entries button {font-weight:800;border-color:#93a7e6;box-shadow:0 3px #6476aa55}
 #activityDialog .activity-entries button[aria-pressed=true] {background:linear-gradient(125deg,#233b96,#6635a0);color:#fff}
+.event-poster {
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:142px;margin:0 0 14px;
+  display:flex;align-items:flex-end;
+  border:2px solid #ffed9b;border-radius:19px;
+  background:#234a87;box-shadow:0 4px 0 #6847a049;
+}
+.event-poster #eventBanner {
+  position:absolute;inset:0;z-index:-2;
+  width:100%;height:100%;max-height:none;margin:0;border-radius:0;
+  object-fit:cover;object-position:center 42%;
+}
+.event-poster::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(0deg,#122758f5,#14275220 85%);
+}
+.event-poster-copy {padding:13px 14px;color:#fff}
+.event-poster-copy span {
+  display:inline-block;border-radius:25px;padding:2px 8px;
+  background:#fff09e;color:#423157;font-size:11px;font-weight:800;
+}
+.event-poster-copy h3 {margin:5px 0 0;font-size:clamp(18px,6vw,25px);line-height:1.25}
+.event-poster-copy .location {color:#e8f4ff;font-weight:650;margin-top:4px}
 #activityDialog .event-card,#activityDialog .reserve-card {
   border-color:#aaafe7;
   background:linear-gradient(150deg,#fff8e6,#f7faff 57%,#dce6ff);
@@ -656,6 +679,7 @@ button:hover .nav-art img,button:focus-visible .nav-art img {transform:scale(1.1
 }
 #activityDialog .event-card :is(h2,h3) {font-family:Pixel,"Microsoft YaHei",sans-serif;color:#373a80}
 #activityDialog :is(input,select) {border-color:#9cafe4;background-color:#f5f8ff;color:#263e72}
+#activityDialog .event-time {color:#3f5181;font-weight:700}
 #activityDialog .reserve-head {font-weight:800;color:#3b3c77}
 #activityDialog .stock {background:#fff1bd;color:#573975}
 #activityDialog .countdown {
