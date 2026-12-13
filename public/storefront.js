@@ -28,6 +28,7 @@ function selectActivity(id) {
 }
 
 function showActivity(panel, id) {
+  const wasOpen = activityDialog.open;
   selectActivity(id);
   const booking = panel === 'booking';
   activityDialog.querySelector('.event-card').hidden = booking;
@@ -35,7 +36,7 @@ function showActivity(panel, id) {
   $('activityDetails').setAttribute('aria-pressed', String(!booking));
   $('activityBooking').setAttribute('aria-pressed', String(booking));
   if (!activityDialog.open) activityDialog.showModal();
-  if (booking) sync();
+  if (booking || !wasOpen) sync();
 }
 
 hero.onclick = event => {

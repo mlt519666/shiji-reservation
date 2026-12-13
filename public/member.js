@@ -40,6 +40,7 @@ async function loadMember(silent=false) {
     for (const entry of data.records) {
       const row = document.createElement('div');
       row.className = 'point-entry';
+      row.dataset.kind = entry.kind;
       const detail = document.createElement('div');
       for (const [className,text] of [
         ['point-store',publicActivityLocation(entry.store)],

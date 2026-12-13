@@ -1,0 +1,141 @@
+"""Isolated customer-only HTTPS tunnel origin for mobile acceptance testing."""
+
+import hashlib
+from http.cookies import CookieError, SimpleCookie
+from http.server import SimpleHTTPRequestHandler
+import os
+from pathlib import Path
+import re
+import secrets
+import sys
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / ".preview" / "mobile"
+DATA.mkdir(parents=True, exist_ok=True)
+os.chdir(ROOT)
+os.environ.update(
+    APP_DB=str(DATA / "experience.sqlite"),
+    BACKUP_DIR=str(DATA / "backups"),
+    EXPORT_DIR=str(DATA / "exports"),
+    UPLOAD_DIR=str(DATA / "uploads"),
+    ADMIN_TOKEN=secrets.token_urlsafe(32),
+    APP_ENV="staging",
+)
+for key in tuple(os.environ):
+    if key.startswith(("WECHAT_", "SMS_", "ALERT_WEBHOOK_")):
+        del os.environ[key]
+sys.path.insert(0, str(ROOT))
+
+import mall
+import points
+import server
+from shop_catalog import NEW_PRODUCTS
+
+STORE = "拾集 · 手机体验店"
+DESCRIPTION = "体验礼品，仅供手机试用。"
+IMAGES = {title: f"/shop-art/{asset}.webp" for asset, title, _, _ in NEW_PRODUCTS[:25]}
+GET_APIS = {
+    "/api/sessions", "/api/status", "/api/client-config", "/api/privacy", "/api/ticket",
+    "/api/member", "/api/mall", "/api/mall-ticket", "/api/reminders",
+    "/api/demo-shop/catalog", "/api/demo-shop/orders", "/api/demo-shop/feed",
+    "/api/demo-shop/reveal", "/api/demo-shop/batch",
+}
+POST_APIS = {
+    "/api/reserve", "/api/mall/redeem", "/api/mall/cancel", "/api/reminders",
+    "/api/reminders/read", "/api/demo-shop/create", "/api/demo-shop/simulate-payment",
+    "/api/demo-shop/draw", "/api/demo-shop/checkout", "/api/demo-shop/draw-batch",
+}
+PAGES = {
+    "/", "/index.html", "/customer.css", "/app.js", "/member.js", "/mall.js",
+    "/reminders.js", "/storefront.js",
+}
+ART = re.compile(r"/(?:ui-art|shop-art)/[a-z0-9-]+\.webp|/fonts/[a-z0-9-]+\.woff2")
+
+
+def seed():
+    server.initialize()
+    with server.connect() as db:
+        db.execute(
+            "UPDATE sessions SET title=?,location=?,starts=0,capacity=10000,notes=? WHERE id=1",
+            ("拾集手机体验场", STORE, "请填写体验昵称。预约后发放 120 体验积分，可在积分小铺试用。"),
+        )
+        if not db.execute("SELECT 1 FROM rewards").fetchone():
+            for index, (_, title, _, _) in enumerate(reversed(NEW_PRODUCTS[:25])):
+                mall.save(db, {
+                    "title": title, "kind": "gift", "stock": 9999, "cost": 5 + index % 6 * 5,
+                    "store": STORE, "description": DESCRIPTION, "active": True,
+                })
+
+
+class PreviewHandler(server.Handler):
+    def end_headers(self):
+        if getattr(self, "new_device", None):
+            self.send_header(
+                "Set-Cookie",
+                f"shiji-preview={self.new_device}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800",
+            )
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Robots-Tag", "noindex, nofollow")
+        if ART.fullmatch(urlsplit(self.path).path):
+            self.send_header("Cache-Control", "public, max-age=300")
+            return SimpleHTTPRequestHandler.end_headers(self)
+        super().end_headers()
+
+    def device(self):
+        try:
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            item = cookies.get("shiji-preview")
+            if item and re.fullmatch(r"[0-9a-f]{48}", item.value):
+                return item.value
+        except CookieError:
+            pass
+        if not getattr(self, "new_device", None):
+            self.new_device = secrets.token_hex(24)
+        return self.new_device
+
+    def customer_or_demo(self, db, demo):
+        if not str(demo).strip():
+            raise points.PointsError("请填写体验昵称", 400)
+        key = hashlib.sha256(self.device().encode()).hexdigest()
+        return "体验会员-" + key[:28]
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path in ("/", "/index.html"):
+            self.device()
+        if path in PAGES or path in GET_APIS or ART.fullmatch(path):
+            return super().do_GET()
+        self.send_error(404)
+
+    def do_HEAD(self):
+        path = urlsplit(self.path).path
+        if path in PAGES or ART.fullmatch(path):
+            return super().do_HEAD()
+        self.send_error(404)
+
+    def do_POST(self):
+        if self.path in POST_APIS:
+            return super().do_POST()
+        self.send_error(404)
+
+    def reply(self, data, status=200):
+        path = urlsplit(self.path).path
+        if status == 200 and path == "/api/reserve" and "code" in data:
+            user = data["user"]
+            with server.connect() as db:
+                points.record(db, "手机体验", {
+                    "user": user, "store": STORE, "reference": "PREVIEW-" + user,
+                    "kind": "earn", "amount": "120",
+                }, server.now())
+        if status == 200 and path == "/api/mall":
+            for reward in data["rewards"]:
+                reward["image"] = IMAGES.get(reward["title"])
+        return super().reply(data, status)
+
+
+if __name__ == "__main__":
+    seed()
+    with server.WorkerServer(("127.0.0.1", 8098), PreviewHandler, max_workers=12) as http:
+        print("Mobile preview ready on 127.0.0.1:8098", flush=True)
+        http.serve_forever()

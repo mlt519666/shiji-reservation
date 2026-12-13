@@ -45,3 +45,4 @@ workflow-check-*.json
 performance-latest-batch.json
 reference-*.txt
 sync-artifacts/
+.preview/
