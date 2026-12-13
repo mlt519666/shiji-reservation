@@ -191,6 +191,84 @@ async function shopApi(path, data) {
   return payload;
 }
 
+const SHIPPING_KEY = 'shiji-shipping-address';
+const shippingDialog = $('shippingDialog');
+const shippingForm = $('shippingForm');
+let savedShipping = null;
+let shippingChanged;
+try {
+  const address = JSON.parse(localStorage.getItem(SHIPPING_KEY));
+  if (address && ['name','phone','region','street'].every(key => typeof address[key] === 'string' && address[key])) {
+    savedShipping = address;
+  }
+} catch {
+  // Invalid or unavailable browser storage should not prevent browsing.
+}
+
+function shippingDetails(address) {
+  const details = element('div', undefined, 'shipping-details');
+  details.append(element('strong', address.name + ' · ' + address.phone),
+    element('p', address.region + ' ' + address.street));
+  return details;
+}
+
+function openShipping(onChange) {
+  shippingChanged = onChange;
+  shippingForm.reset();
+  $('shipPhone').setCustomValidity('');
+  for (const input of shippingForm.querySelectorAll('input')) {
+    input.value = savedShipping?.[input.name] || '';
+  }
+  $('shippingMessage').textContent = '';
+  $('removeShipping').hidden = !savedShipping;
+  shippingDialog.showModal();
+}
+
+function saveShipping(address) {
+  try {
+    if (address) localStorage.setItem(SHIPPING_KEY, JSON.stringify(address));
+    else localStorage.removeItem(SHIPPING_KEY);
+  } catch {
+    $('shippingMessage').textContent = '当前浏览器无法保存地址';
+    return;
+  }
+  savedShipping = address;
+  shippingDialog.close();
+  shippingChanged?.();
+}
+
+$('mineShipping').onclick = () => openShipping();
+$('closeShipping').onclick = () => shippingDialog.close();
+$('removeShipping').onclick = () => saveShipping(null);
+$('shipPhone').oninput = () => $('shipPhone').setCustomValidity('');
+shippingForm.onsubmit = event => {
+  event.preventDefault();
+  const address = Object.fromEntries(Array.from(new FormData(shippingForm), ([key,value]) => [key,value.trim()]));
+  if (Object.values(address).some(value => !value || /[\x00-\x1f\x7f]/.test(value))) {
+    $('shippingMessage').textContent = '请完整填写四项收货信息';
+    return;
+  }
+  const phoneLength = address.phone.replace(/\D/g, '').length;
+  if (!/^\+?[0-9][0-9 -]+[0-9]$/.test(address.phone) || phoneLength < 7 || phoneLength > 15) {
+    $('shipPhone').setCustomValidity('请输入有效的联系电话');
+    $('shipPhone').reportValidity();
+    return;
+  }
+  saveShipping(address);
+};
+
+function renderShipping(card, address, onChange, disabled = false) {
+  const heading = element('strong', onChange ? '收货地址' : '订单收货地址');
+  card.replaceChildren(heading, address ? shippingDetails(address) : element('p', '请填写收货地址'));
+  if (onChange) {
+    const edit = element('button', address ? '修改地址' : '填写地址', 'soft-button');
+    edit.type = 'button';
+    edit.disabled = disabled;
+    edit.onclick = () => openShipping(onChange);
+    card.append(edit);
+  }
+}
+
 const yuan = cents => '¥' + (cents / 100).toFixed(2);
 const shopProducts = new Map();
 function photo(product, loading = 'lazy') {
@@ -245,7 +323,10 @@ function updateCartControls(items) {
     element('strong', yuan(selected.reduce((sum,item) => sum + item.cents,0)), 'money-amount'));
   $('checkoutAll').textContent = checkoutQuote ? '确认测试付款' : '一键结算';
   $('checkoutAll').hidden = organizingCart;
-  $('checkoutAll').disabled = cartBusy || !selected.length;
+  $('checkoutAll').disabled = cartBusy || !selected.length || Boolean(checkoutQuote && !savedShipping);
+  const shipping = $('cartShipping');
+  shipping.hidden = !checkoutQuote || organizingCart;
+  if (!shipping.hidden) renderShipping(shipping, savedShipping, renderCart, cartBusy);
   $('removeSelected').hidden = !organizingCart;
   $('removeSelected').disabled = !selected.length;
   $('selectCart').checked = items.length > 0 && selected.length === items.length;
@@ -350,12 +431,13 @@ $('checkoutAll').onclick = async () => {
     renderCart();
     return;
   }
+  if (!savedShipping) return;
   cartBusy = true;
   $('closeCart').disabled = true;
   renderCart();
   try {
     const items = checkoutQuote.map(item => ({product:item.id,cents:item.cents,requestId:pendingShopRequest(item.id)}));
-    const orders = await shopApi('checkout',{items});
+    const orders = await shopApi('checkout',{items,shipping:savedShipping});
     const settled = new Set(items.map(item => item.product));
     const left = cartItems().filter(item => !settled.has(item.id));
     localStorage.setItem(CART_KEY, JSON.stringify(Object.fromEntries(left.map(item => [item.id,item]))));
@@ -512,6 +594,13 @@ let batchBusy = false;
 let batchItems = [];
 function renderBatch() {
   const pending = batchItems.filter(order => !order.variant);
+  const firstAddress = batchItems[0]?.shipping;
+  const commonAddress = firstAddress && batchItems.every(order => JSON.stringify(order.shipping) === JSON.stringify(firstAddress));
+  const batchShipping = $('batchShipping');
+  batchShipping.className = 'shipping-card';
+  batchShipping.hidden = !commonAddress;
+  if (commonAddress) renderShipping(batchShipping, firstAddress);
+  else batchShipping.replaceChildren();
   $('batchHeading').textContent = pending.length ? '本次抽取' : '抽取结果汇总';
   $('batchSummary').textContent = '已抽 ' + (batchItems.length - pending.length) + ' / ' + batchItems.length + ' 件';
   $('batchShare').hidden = !pending.length;
@@ -523,6 +612,7 @@ function renderBatch() {
     const row = element('li',undefined,order.variant_index === 2 ? 'batch-rare' : '');
     const info = element('div');
     info.append(element('strong',order.title),element('span',order.variant_name || '待抽取'));
+    if (!commonAddress && order.shipping) info.append(shippingDetails(order.shipping));
     row.append(info);
     if (!order.variant || order.variant_index === 2) {
       const button = element('button',order.variant ? '查看隐藏款' : '抽这一件','soft-button');
@@ -612,10 +702,11 @@ function showProduct(product, order = null, checkout = false) {
   consent.type = 'checkbox';
   share.append(consent, element('span','匿名加入本商品的抽取播报'));
   const notice = element('p', '当前仅支持测试结算，不会扣款。', 'checkout-note');
+  const shipping = element('section', undefined, 'shipping-card');
   actions.append(action, add);
   content.replaceChildren(feed, art, element('p', product.description, 'product-description'), drawPrice(order?.cents ?? product.cents),
     element('h3', '款式预览'), variants, element('p', '每抽获得 1 款，含隐藏款在内各款等概率。', 'draw-rules'),
-    notice, status, share, actions, goCart, reveal);
+    notice, shipping, status, share, actions, goCart, reveal);
   $('closeProduct').disabled = false;
   add.onclick = () => {
     try {
@@ -630,11 +721,15 @@ function showProduct(product, order = null, checkout = false) {
   };
   function render() {
     add.hidden = Boolean(order) || checkout;
-    if ((checkout || order) && !order?.paid_at) {
+    const awaitingPayment = (checkout || Boolean(order)) && !order?.paid_at;
+    if (awaitingPayment) {
       action.replaceChildren('确认测试付款 · ', element('strong', yuan(order?.cents ?? product.cents), 'money-amount'));
     } else {
       action.textContent = !order ? '购买' : !order.variant ? '抽取款式' : '已完成抽取';
     }
+    shipping.hidden = !awaitingPayment && !order?.shipping;
+    if (awaitingPayment) renderShipping(shipping, savedShipping, render);
+    else if (order?.shipping) renderShipping(shipping, order.shipping);
     notice.hidden = (!checkout && !order) || Boolean(order?.paid_at);
     share.hidden = !order?.paid_at || Boolean(order.variant);
     reveal.hidden = order?.variant_index !== 2;
@@ -644,7 +739,7 @@ function showProduct(product, order = null, checkout = false) {
     } else if (order?.paid_at) {
       status.textContent = '测试结算已确认，可以抽取。';
     }
-    action.disabled = Boolean(order?.variant);
+    action.disabled = Boolean(order?.variant || (awaitingPayment && !savedShipping));
   }
   render();
   const requestKey = 'demo-shop-pending:' + product.id;
@@ -659,6 +754,7 @@ function showProduct(product, order = null, checkout = false) {
       action.scrollIntoView({block:'nearest'});
       return;
     }
+    if (!order?.paid_at && !savedShipping) return;
     productBusy = true;
     action.disabled = true;
     $('closeProduct').disabled = true;
@@ -669,7 +765,7 @@ function showProduct(product, order = null, checkout = false) {
       }
       if (draw) order = await shopApi('draw',{order: order.id, share:consent.checked});
       else {
-        order = await shopApi('simulate-payment',{order: order.id});
+        order = await shopApi('simulate-payment',{order: order.id, shipping:savedShipping});
         if (directCheckout) localStorage.removeItem(requestKey);
         if (cartItems().some(item => item.id === product.id)) updateCart(product, false);
       }
@@ -684,7 +780,7 @@ function showProduct(product, order = null, checkout = false) {
     } finally {
       productBusy = false;
       $('closeProduct').disabled = false;
-      action.disabled = Boolean(order?.variant);
+      action.disabled = Boolean(order?.variant || (!order?.paid_at && !savedShipping));
       if (activeProduct === product && mineDialog.open && mineSection === 'orders') loadMine('orders');
     }
   };

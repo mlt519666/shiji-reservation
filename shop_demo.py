@@ -1,6 +1,7 @@
 """Local-only shop checkout and one result per verified demo payment."""
 import base64
 import hashlib
+import json
 from pathlib import Path
 import re
 import secrets
@@ -58,6 +59,8 @@ def initialize(db):
         UNIQUE(owner,request_id)
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS demo_shop_owner ON demo_shop_orders(owner,created DESC)")
+    if not any(row[1] == "shipping" for row in db.execute("PRAGMA table_info(demo_shop_orders)")):
+        db.execute("ALTER TABLE demo_shop_orders ADD COLUMN shipping TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS demo_shop_draw_feed(
         order_id TEXT PRIMARY KEY, product TEXT NOT NULL, alias TEXT NOT NULL,
         drawn_at INTEGER NOT NULL, variant_index INTEGER NOT NULL
@@ -102,6 +105,10 @@ def response(row):
     item = dict(row)
     item.pop("owner")
     item.pop("request_id")
+    if item.get("shipping"):
+        item["shipping"] = json.loads(item["shipping"])
+    else:
+        item.pop("shipping", None)
     if item.get("batch_id") is None:
         item.pop("batch_id", None)
     result = item["variant"]
@@ -147,7 +154,24 @@ def reveal(db, owner, order):
     return {"name": "金辉隐藏款", "image": "data:image/webp;base64," + base64.b64encode(artwork.read_bytes()).decode("ascii")}
 
 
-def batch_checkout(db, owner, items, now):
+def shipping_address(value):
+    if not isinstance(value, dict):
+        raise PointsError("请先填写收货地址")
+    result = {}
+    for field, label, maximum in (
+        ("name", "收件人", 40), ("phone", "联系电话", 24),
+        ("region", "所在地区", 80), ("street", "详细地址", 180),
+    ):
+        text = value.get(field)
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= maximum or re.search(r"[\x00-\x1f\x7f]", text):
+            raise PointsError(f"请填写有效的{label}")
+        result[field] = text.strip()
+    if not re.fullmatch(r"\+?[0-9][0-9 -]{5,22}[0-9]", result["phone"]) or not 7 <= sum(c.isdigit() for c in result["phone"]) <= 15:
+        raise PointsError("请填写有效的联系电话")
+    return result
+
+
+def batch_checkout(db, owner, items, now, shipping=None):
     if not isinstance(items, list) or not 1 <= len(items) <= len(CATALOG_KEYS):
         raise PointsError("请选择要结算的商品")
     seen = set()
@@ -162,7 +186,7 @@ def batch_checkout(db, owner, items, now):
         order = act(db, owner, "create", entry, now)
         if type(entry.get("cents")) is not int or entry["cents"] != order["cents"]:
             raise PointsError("商品价格已更新，请重新核对", 409)
-        paid.append(act(db, owner, "simulate-payment", {"order": order["id"]}, now))
+        paid.append(act(db, owner, "simulate-payment", {"order": order["id"], "shipping": shipping}, now))
     batch = hashlib.sha256("".join(sorted(order["id"] for order in paid)).encode("ascii")).hexdigest()
     for position, order in enumerate(paid):
         db.execute("""INSERT INTO demo_shop_batch_items VALUES(?,?,?)
@@ -175,7 +199,7 @@ def batch_checkout(db, owner, items, now):
 
 def act(db, owner, action, data, now):
     if action == "checkout":
-        return batch_checkout(db, owner, data.get("items"), now)
+        return batch_checkout(db, owner, data.get("items"), now, data.get("shipping"))
     if action == "draw-batch":
         batch = data.get("batch")
         items = batch_orders(db, owner, batch)
@@ -212,7 +236,10 @@ def act(db, owner, action, data, now):
     if not row:
         raise PointsError("订单不存在", 404)
     if action == "simulate-payment":
-        db.execute("UPDATE demo_shop_orders SET paid_at=? WHERE id=? AND paid_at IS NULL", (now, order))
+        if row["paid_at"] is None:
+            shipping = shipping_address(data.get("shipping"))
+            db.execute("UPDATE demo_shop_orders SET paid_at=?, shipping=? WHERE id=? AND paid_at IS NULL",
+                       (now, json.dumps(shipping, ensure_ascii=False), order))
     elif action == "draw":
         if row["paid_at"] is None:
             raise PointsError("订单尚未通过支付校验", 409)

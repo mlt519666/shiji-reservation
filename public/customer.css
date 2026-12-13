@@ -986,6 +986,25 @@ dialog :is(.location,.point-time,.point-money,.point-balance,.feedback,.empty,.m
   border:5px solid #b43c6b;border-radius:50% 50% 8% 50%;
   transform:translateY(-2px) rotate(45deg);box-shadow:2px 2px #7e3b6e;
 }
+.mine-grid .dock-icon.shipping-icon {background:linear-gradient(150deg,#fff9eb,#ffd7a4)}
+.mine-grid .shipping-icon .event-pin {display:block}
+#shippingDialog .dialog-header {color:#233d69;background:linear-gradient(105deg,#e1f0ff,#f1ebff)}
+#shippingDialog form label {display:block;margin:10px 0 3px;font-weight:700}
+#shippingDialog input {font-size:16px;color:#243b61;border-color:#9fb8dc}
+.shipping-note {margin:0 0 12px;padding:8px 10px;border-radius:10px;background:#ffefce;color:#5c4329}
+.shipping-form-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.shipping-form-actions .primary {flex:1;min-width:115px;margin:0;background:#2f549b}
+.shipping-form-actions .soft-button {margin:0}
+.shipping-card {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 8px;
+  margin:8px 0;padding:9px 10px;border:1px solid #b9cdef;border-radius:11px;
+  background:#edf4ff;color:#284266;font-size:13px;
+}
+.shipping-card > strong {grid-column:1/-1;color:#243c73}
+.shipping-card > .soft-button {grid-column:2;grid-row:2;margin:0;padding:5px 8px;color:#293e76}
+.shipping-card p,.shipping-details p {margin:0;overflow-wrap:anywhere}
+.shipping-details {min-width:0;overflow-wrap:anywhere}
+#cartShipping .shipping-details {max-height:92px;overflow:auto}
 .event-info {background:#fff9f5;border-color:#e2a3b8}
 .event-info-heading {display:flex;align-items:center;gap:7px}
 .event-info-heading img {width:31px;height:31px;border-radius:9px}

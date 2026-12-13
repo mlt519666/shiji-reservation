@@ -72,10 +72,16 @@ class Flows(unittest.TestCase):
         self.assertIsNone(order['paid_at'])
         self.assertEqual(shop('create',args)[1]['id'],order['id'])
         request={'order':order['id']}
+        shipping={'name':'样例收件人','phone':'13800000000','region':'测试省 测试市 测试区','street':'演示路 1 号'}
         self.assertEqual(shop('draw',request)[0],409)
         self.assertEqual(shop('simulate-payment',request,key='b'*64)[0],404)
         self.assertEqual(shop('orders',key='b'*64)[1],[])
-        self.assertTrue(shop('simulate-payment',request)[1]['paid_at'])
+        self.assertEqual(shop('simulate-payment',request)[0],400)
+        self.assertEqual(shop('simulate-payment',{**request,'shipping':{**shipping,'phone':'invalid'}})[0],400)
+        paid_order=shop('simulate-payment',{**request,'shipping':shipping})[1]
+        self.assertTrue(paid_order['paid_at'])
+        self.assertEqual(paid_order['shipping'],shipping)
+        self.assertEqual(shop('simulate-payment',{**request,'shipping':{**shipping,'street':'修改后的地址'}})[1],paid_order)
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             results=list(pool.map(lambda _:shop('draw',request),range(2)))
         self.assertEqual([r[0] for r in results],[200,200])
@@ -87,11 +93,13 @@ class Flows(unittest.TestCase):
             {'product':'star','requestId':'5f2a97c1-a62d-43b8-ad5d-acb6c2331d16','cents':1900},
             {'product':'figure','requestId':'2e9d81e7-83ca-4589-91ff-e8e9ae045dfb','cents':5900},
         ]
-        self.assertEqual(shop('checkout',{'items':[batch[0],{**batch[1],'cents':1}]})[0],409)
+        self.assertEqual(shop('checkout',{'items':[batch[0],{**batch[1],'cents':1}],'shipping':shipping})[0],409)
+        self.assertEqual(shop('checkout',{'items':batch})[0],400)
         self.assertEqual(len(shop('orders')[1]),1)
-        status, paid = shop('checkout',{'items':batch})
+        status, paid = shop('checkout',{'items':batch,'shipping':shipping})
         self.assertEqual(status,200)
         self.assertTrue(all(order['paid_at'] for order in paid))
+        self.assertTrue(all(order['shipping']==shipping for order in paid))
         batch_id=paid[0]['batch_id']
         self.assertEqual({order['batch_id'] for order in paid},{batch_id})
         self.assertEqual(shop('batch?id='+batch_id)[1],paid)
@@ -134,8 +142,10 @@ class Flows(unittest.TestCase):
         self.assertEqual(self.request('status?session=999999999999999999999',token='')[0],400)
         rid=self.request('mall/reward',config,tokens['operator'])[1]['id']
         self.assertEqual(self.request('mall-admin',token=tokens['verifier'])[0],403)
+        self.assertEqual(self.request('mall/redeem',{'code':a,'reward':rid,'requestId':'same-request-123','expectedCost':5},'')[0],409)
+        self.assertEqual(self.request('member?code='+a,token='')[1]['balance'],20)
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            attempts=list(pool.map(lambda code:self.request('mall/redeem',{'code':code,'reward':rid,'requestId':'same-request-123'},''),[a,b]))
+            attempts=list(pool.map(lambda code:self.request('mall/redeem',{'code':code,'reward':rid,'requestId':'same-request-123','expectedCost':7},''),[a,b]))
         self.assertEqual(sorted(s for s,d in attempts),[200,409])
         index=next(i for i,(s,d) in enumerate(attempts) if s==200)
         winner=[a,b][index];loser=[a,b][1-index];order=attempts[index][1]['order']

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import sys
 from urllib.parse import urlsplit
 
@@ -66,12 +67,22 @@ def seed():
             "UPDATE sessions SET title=?,location=?,starts=0,capacity=10000,notes=? WHERE id=1",
             ("拾集手机体验场", STORE, "请填写体验昵称。预约后发放 120 体验积分，可在积分小铺试用。"),
         )
-        if not db.execute("SELECT 1 FROM rewards").fetchone():
-            for index, (_, title, _, _) in enumerate(reversed(NEW_PRODUCTS[:25])):
+        empty = not db.execute("SELECT 1 FROM rewards").fetchone()
+        db.execute("CREATE TABLE IF NOT EXISTS preview_migrations (name TEXT PRIMARY KEY)")
+        raise_prices = db.execute(
+            "INSERT OR IGNORE INTO preview_migrations VALUES ('reward-tiers-v2')"
+        ).rowcount
+        for index, (_, title, _, _) in enumerate(reversed(NEW_PRODUCTS[:25])):
+            cost = 25 + index % 6 * 15
+            if empty:
                 mall.save(db, {
-                    "title": title, "kind": "gift", "stock": 9999, "cost": 5 + index % 6 * 5,
+                    "title": title, "kind": "gift", "stock": 9999, "cost": cost,
                     "store": STORE, "description": DESCRIPTION, "active": True,
                 })
+            elif raise_prices:
+                db.execute("""UPDATE rewards SET cost=?
+                    WHERE title=? AND kind='gift' AND store=? AND description=? AND cost=?""",
+                    (cost, title, STORE, DESCRIPTION, 5 + index % 6 * 5))
 
 
 class PreviewHandler(server.Handler):
@@ -183,6 +194,9 @@ if __name__ == "__main__":
     bind = os.environ.get("SHIJI_PREVIEW_BIND", "127.0.0.1")
     port = int(os.environ.get("PORT", "8098"))
     seed()
-    with server.WorkerServer((bind, port), PreviewHandler, max_workers=12) as http:
+    class PreviewServer(server.WorkerServer):
+        address_family = socket.AF_INET6 if ":" in bind else socket.AF_INET
+
+    with PreviewServer((bind, port), PreviewHandler, max_workers=12) as http:
         print(f"Mobile preview ready on {bind}:{port}", flush=True)
         http.serve_forever()

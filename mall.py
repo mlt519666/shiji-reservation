@@ -70,6 +70,8 @@ def redeem(db,data,created):
         return {'ok':True,'replayed':True,'order':dict(old)}
     reward=db.execute('SELECT * FROM rewards WHERE id=? AND active=1',(rid,)).fetchone()
     if not reward: raise points.PointsError('兑换项目已下架',409)
+    if "expectedCost" in data and (type(data["expectedCost"]) is not int or data["expectedCost"] != reward["cost"]):
+        raise points.PointsError('所需积分已调整，请刷新小铺后重新确认',409)
     if not reward['stock']: raise points.PointsError('兑换库存不足',409)
     code='R'+secrets.token_hex(12).upper()
     points.record(db,user,{'user':user,'store':reward['store'],'reference':'MALL-'+code,'kind':'spend','points':reward['cost'],'amount':'0'},created,internal=True)

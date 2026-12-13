@@ -39,7 +39,7 @@ async function loadMall(){
         element('p',publicActivityLocation(reward.store)),element('strong',reward.cost+' 积分','pixel reward-cost'));
       card.append(illustration,info);
       card.append(element('p','剩余 '+reward.stock+' 份','reward-stock'));
-      const button=mallButton(!reward.stock?'已兑完':reward.cost>result.balance?'积分不足':'确认兑换',async()=>{const key='redeem:'+code+':'+reward.id;if(!redeemKeys.has(key)){const requestId=localStorage.getItem(key)||crypto.randomUUID();redeemKeys.set(key,requestId);localStorage.setItem(key,requestId);}await mallApi('mall/redeem',{code,reward:reward.id,requestId:redeemKeys.get(key)});redeemKeys.delete(key);localStorage.removeItem(key);},card);
+      const button=mallButton(!reward.stock?'已兑完':reward.cost>result.balance?'积分不足':'确认兑换',async()=>{const key='redeem:'+code+':'+reward.id;if(!redeemKeys.has(key)){const requestId=localStorage.getItem(key)||crypto.randomUUID();redeemKeys.set(key,requestId);localStorage.setItem(key,requestId);}await mallApi('mall/redeem',{code,reward:reward.id,requestId:redeemKeys.get(key),expectedCost:reward.cost});redeemKeys.delete(key);localStorage.removeItem(key);},card);
       button.setAttribute('aria-label',button.textContent+' · '+reward.title+' · '+reward.cost+' 积分');
       button.disabled=!reward.stock||reward.cost>result.balance;
       $('mallRewards').append(card);
@@ -82,12 +82,15 @@ function showMallOrders(show) {
   $('toggleMallOrders').setAttribute('aria-expanded',String(show));
 }
 $('toggleMallOrders').onclick=()=>showMallOrders($('mallHistory').hidden);
-$('openMall').onclick=$('tabMall').onclick=()=>{
+$('openMall').onclick=$('tabMall').onclick=async()=>{
   mallPage=1;
   showMallOrders(false);
-  $('mallMessage').textContent='';
+  $('mallMessage').textContent='正在同步会员积分…';
   $('mallDialog').showModal();
   $('mallDialog').scrollTop=0;
+  await sessionsReady;
+  if (!$('mallDialog').open) return;
+  $('mallMessage').textContent='';
   loadMall();
 };
 $('closeMall').onclick=()=>{$('mallDialog').close();if(memberDialog.open)loadMember();};
