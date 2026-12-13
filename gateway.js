@@ -125,8 +125,10 @@ const server = http.createServer(async (request, response) => {
   delete headers['x-gateway-key'];
   delete headers['x-client-ip'];
   const remote = request.socket.remoteAddress;
-  const trusted = (edgeBinary || process.env.TRUST_PROXY === '1') && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(remote);
-  const forwarded = request.headers['x-real-ip'];
+  const isLoopback = ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(remote);
+  const cloudflare = process.env.TRUST_CLOUDFLARE === '1';
+  const trusted = isLoopback && (cloudflare || edgeBinary || process.env.TRUST_PROXY === '1');
+  const forwarded = request.headers[cloudflare ? 'cf-connecting-ip' : 'x-real-ip'];
   const clientIp = trusted && typeof forwarded === 'string' && net.isIP(forwarded) ? forwarded : remote;
   headers['X-Gateway-Key'] = gatewayKey;
   headers['X-Client-IP'] = clientIp;

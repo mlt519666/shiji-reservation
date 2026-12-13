@@ -471,6 +471,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not token:return None
         digest=customer_auth.digest(token)
         session=db.execute('SELECT owner FROM staff_password_sessions WHERE token_hash=? AND expires>?',(digest,now())).fetchone()
+        if not session and os.environ.get('STAFF_PASSWORD_ONLY')=='1':return None
         return self.staff_owner(db,session['owner'] if session else digest)
 
     def staff_owner(self, db, owner):
@@ -1052,15 +1053,17 @@ if __name__=='__main__':
     Handler.strict_customer_accounts=True
     initialize()
     resume_exports()
-    http=AppServer(('127.0.0.1',8000),Handler)
+    http=AppServer(('127.0.0.1',int(os.environ.get('APP_PORT','8000'))),Handler)
     stop=threading.Event()
     try:
         from urllib.request import build_opener,ProxyHandler
-        with build_opener(ProxyHandler({})).open('http://127.0.0.1:8000/',timeout=5) as response:
+        origin=f'http://127.0.0.1:{http.server_port}'
+        with build_opener(ProxyHandler({})).open(origin+'/',timeout=5) as response:
             if response.status!=200:raise RuntimeError('预览首页自检失败')
-        print('预约预览 http://127.0.0.1:8000  后台 http://127.0.0.1:8000/admin.html',flush=True)
+        print('统一登录 '+origin+'/',flush=True)
         print('HTTP入口 '+os.environ['APP_EDGE']+' · 首页自检通过',flush=True)
-        print('本次管理员凭证 '+ADMIN,flush=True)
+        if not os.environ.get('ADMIN_TOKEN'):
+            print('本次管理员邀请码 '+ADMIN,flush=True)
         threading.Thread(target=backup_loop,args=(stop,),daemon=True).start()
         threading.Thread(target=reminder_loop,args=(stop,),daemon=True).start()
         http.serve_forever()

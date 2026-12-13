@@ -26,6 +26,34 @@
 
 ## 第一阶段 公网体验环境
 
+### Cloudflare 固定 HTTPS
+
+顾客和工作人员访问同一个 HTTPS 首页 `/`。顾客自行注册，工作人员凭邀请码注册，服务端按账号角色授权。直接打开后台时，没有工作人员会话会跳回统一首页。Cloudflare 使用账号内的固定域名与命名 Tunnel，业务进程和 SQLite 在一台持续在线的主机上运行。
+
+```mermaid
+flowchart LR
+  A["手机或电脑"] --> B["Cloudflare 固定 HTTPS 域名"]
+  B --> C["统一登录 · 同一站点"]
+  C --> D["顾客端"]
+  C --> E["工作人员后台"]
+  D --> F["持久磁盘 · SQLite"]
+  E --> F
+```
+
+1. 切换前确认对外试用库和本机业务库的关系。两个实例曾独立写入，分别制作快照，使用确定的主库作为新站数据源。不能直接用一个库覆盖另一个库来合并记录。
+2. 在私有目录制作快照。脚本使用 SQLite 在线备份，包含写入 WAL 的已提交数据，校验数据库和业务完整性，并收集已引用的海报。切换时先停止旧站接收写入，再取最后一次快照。
+
+   ```powershell
+   python deploy/snapshot.py .preview/share-accounts/experience.sqlite .preview/share-accounts/uploads .preview/cutover-customer
+   python deploy/snapshot.py reservations.db public/uploads .preview/cutover-local
+   ```
+
+3. 在常在线主机的新持久化目录中安装已选择的快照。将快照文件放到 `APP_DB` 路径，将快照的 `media/` 内容放到 `UPLOAD_DIR`。保留原数据库一份副本，并继续使用同一份签名密钥。使用 `deploy/shiji.service` 启动业务进程，配置 `STAFF_PASSWORD_ONLY=1`、`TRUST_CLOUDFLARE=1`、`APP_EDGE=node`。应用只监听回环地址。首次超级管理员用该站的管理员邀请码从统一登录页绑定用户名和密码。
+4. 在 Cloudflare 控制台为已托管的域名创建固定公开主机名。在业务主机安装命名 Tunnel 的连接器并设置开机启动，将公开主机名指向 `http://127.0.0.1:8000`。保留平台证书。为应用路由保留源站的 `Cache-Control`，不要缓存 `/api/*`。
+5. 用手机浏览器访问该 HTTPS 域名，顾客登录后核对已有预约和积分，再测新预约、会员码及兑换。工作人员从同一首页登录，核对权限、核销和退款记录。重启源站后用同一域名重新登录，复核同一账号及未变更的业务数据。通过后关闭旧入口接受写入。
+
+相关文档：[Cloudflare Tunnel 固定域名和本地服务](https://developers.cloudflare.com/tunnel/get-started/)。容器本地磁盘默认是临时的，不能直接用于这份 SQLite 的持久化。 [Cloudflare Containers 存储](https://developers.cloudflare.com/containers/faq/#is-disk-persistent-what-happens-to-my-disk-when-my-container-sleeps)
+
 ### 固定 HTTPS 手机体验站
 
 手机体验站使用 `python deploy/mobile_preview.py` 启动。托管服务应提供固定 HTTPS 域名和持久磁盘，运行单实例 Python 服务。以下配置也适用于现有主机上的 HTTPS 反向代理。

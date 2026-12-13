@@ -105,8 +105,16 @@ function clearStaffWorkspace() {
   clearTimeout(exportTimer);
   stopScan();
 }
-$('token').addEventListener('input',clearStaffWorkspace);
-$('adminLogout').onclick=async()=>{try{await api('staff/logout',{});}catch{}$('token').value='';clearStaffWorkspace();location.replace('/');};
+function leaveStaffWorkspace(path) {
+  sessionStorage.removeItem('shiji-staff-entry');
+  $('token').value='';
+  clearStaffWorkspace();
+  location.replace(path);
+}
+$('adminLogout').onclick=async()=>{
+  try { await api('staff/logout',{}); } catch {}
+  leaveStaffWorkspace('/');
+};
 function inputTime(value){return value?new Date(value-new Date().getTimezoneOffset()*60000).toISOString().slice(0,19):'';}
 function fill(){const s=sessionItems.find(s=>s.id===selected);if(!s)return;for(const key of ['title','location','capacity','notes','held','banner'])$(key).value=s[key]??'';$('visit_start').value=inputTime(s.visit_start);$('visit_end').value=inputTime(s.visit_end);$('starts').value=inputTime(s.starts);$('ends').value=inputTime(s.ends);$('paused').checked=!!s.paused;$('draft').checked=!!s.draft;$('bannerPreview').hidden=!s.banner;if(s.banner)$('bannerPreview').src=s.banner;}
 let loadVersion=0;
@@ -135,9 +143,8 @@ function renderStaffList(staff) {
 async function load(){const version=++loadVersion;const data=await api('admin?'+listQuery());if(version!==loadVersion)return;page=data.page;total=data.total;$('pageInfo').textContent=page+' / '+Math.max(1,Math.ceil(total/pageSize))+' 页，共 '+total+' 条';$('prevPage').disabled=page<=1;$('nextPage').disabled=page*pageSize>=total;actor=data.actor;bookings=data.bookings.filter(b=>b.session===selected);rows();const roleLabel=roleLabels[actor.role];$('roleInfo').textContent=actor.name===roleLabel?roleLabel:actor.name+' · '+roleLabel;const edit=['super','operator'].includes(actor.role);const verificationOnly=actor.role==='verifier';for(const id of ['adminSessions','adminBookings','adminLogs','adminStock'])$(id).hidden=verificationOnly;$('adminVerification').hidden=actor.role==='readonly';for(const field of $('adminSessions').querySelectorAll('input,select,textarea,button'))field.disabled=!edit;$('sessionActions').hidden=!edit;for(const id of ['save','newSession'])$(id).disabled=!edit;$('undo').disabled=actor.role!=='super';$('undo').hidden=actor.role!=='super';$('pointsPanel').hidden=!edit;$('rewardPanel').hidden=!edit;$('mallAdminPanel').hidden=actor.role==='verifier';$('auditExportPanel').hidden=actor.role==='verifier';$('remindersPanel').hidden=actor.role==='verifier';$('customersPanel').hidden=actor.role==='verifier';$('fulfillmentPanel').hidden=!['super','operator','verifier'].includes(actor.role);$('verify').disabled=!['super','operator','verifier'].includes(actor.role);$('scan').disabled=$('verify').disabled;$('export').disabled=actor.role==='verifier';$('staffPanel').hidden=actor.role!=='super';$('backupPanel').hidden=actor.role!=='super';$('blockPanel').hidden=!edit;renderAdminModules();renderStaffList(data.staff);$('logs').replaceChildren();for(const log of data.logs){const p=document.createElement('p');p.textContent=new Date(log.created).toLocaleString()+' '+log.action+' '+log.detail;$('logs').append(p);}const items=await api('sessions');if(version!==loadVersion)return;sessionItems=items;$('session').replaceChildren();for(const s of sessionItems){const o=document.createElement('option');o.value=s.id;o.textContent=s.title+(s.draft?'（草稿）':'');$('session').append(o);}$('session').value=selected;fill();if(['super','operator','verifier'].includes(actor.role))await showPending();if(version!==loadVersion)return;if(actor.role!=='verifier')await exportJobs();if(version!==loadVersion)return;if(actor.role==='super')await loadPolicy();if(edit&&version===loadVersion){const blocked=await api('blocked');if(version!==loadVersion)return;$('blockedList').textContent=blocked.map(item=>({user:'会员',phone:'手机号',openid:'OpenID'}[item.kind||'user'])+' '+item.user+'（'+item.reason+'）').join('，')||'当前无受限身份';}}
 async function run(fn){try{const message=await fn();$('message').textContent=typeof message==='string'?message:'操作完成';}catch(e){$('message').textContent=e.message;}}
 $('load').onclick=()=>run(async()=>{
-  if (!$('token').value.trim()) throw Error('请输入工作人员凭证');
-  const credential=$('token').value.trim();
-  $('token').value=credential;
+  const credential=$('token').value;
+  $('load').hidden=true;
   try {
     await load();
     if (!actor || $('token').value!==credential) return;
@@ -145,16 +152,22 @@ $('load').onclick=()=>run(async()=>{
     $('adminLogout').hidden=false;
     return '';
   } catch(error) {
-    if ($('token').value===credential) clearStaffWorkspace();
+    if ($('token').value!==credential) return;
+    if (error.status===401 || error.status===403) {
+      leaveStaffWorkspace('/?role=staff');
+      return;
+    }
+    clearStaffWorkspace();
+    $('load').hidden=false;
     throw error;
   }
 });
-$('token').addEventListener('keydown',event=>{if(event.key==='Enter')$('load').click();});
 const entryCredential = sessionStorage.getItem('shiji-staff-entry');
 if (entryCredential) {
-  sessionStorage.removeItem('shiji-staff-entry');
   $('token').value=entryCredential;
   $('load').click();
+} else {
+  location.replace('/?role=staff');
 }
 $('session').onchange=()=>run(async()=>{stopScan();selected=Number($('session').value);page=1;creating=false;$('code').value='';await load();});
 $('newSession').onclick=()=>{creating=true;$('bannerPreview').hidden=true;for(const id of ['title','location','starts','ends','notes','banner','visit_start','visit_end'])$(id).value='';$('capacity').value=100;$('held').value=0;$('draft').checked=true;$('paused').checked=false;$('message').textContent='填写新场次后保存';};
