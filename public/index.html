@@ -4,33 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>拾集 · 登录入口</title>
-  <link rel="stylesheet" href="/customer.css?v=20261213-shop31">
+  <link rel="stylesheet" href="/customer.css?v=20261213-shop32">
   <script src="/entry.js?v=20261213-shop31" defer></script>
 </head>
 <body class="entry-page">
   <main class="entry-shell">
     <header class="entry-brand">
-      <span class="brand-mark" aria-hidden="true"><i></i></span>
-      <h1>拾集登录</h1>
+      <img class="entry-art" src="/ui-art/popup-collectors.webp" alt="">
+      <div class="entry-wordmark">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <h1>拾集登录</h1>
+      </div>
     </header>
     <div class="entry-panel">
       <div id="entryChoices" class="entry-choices" aria-label="登录类型" hidden>
-        <button id="pickCustomer" type="button" aria-pressed="true">顾客</button>
-        <button id="pickStaff" type="button" aria-pressed="false">工作人员</button>
+        <button id="pickCustomer" type="button" aria-pressed="true"><img src="/ui-art/ticket.webp" alt="">顾客</button>
+        <button id="pickStaff" type="button" aria-pressed="false"><img src="/ui-art/receipt.webp" alt="">工作人员</button>
       </div>
       <form id="customerEntry" hidden>
         <div id="customerIdentity">
           <label for="entryNickname">体验昵称</label>
-          <input id="entryNickname" name="nickname" maxlength="80" autocomplete="nickname" required>
-          <p>使用原有体验昵称，可以在当前浏览器继续查看预约。</p>
+          <input id="entryNickname" name="nickname" maxlength="80" autocomplete="nickname" placeholder="输入体验昵称" aria-describedby="entryNicknameHint" required>
+          <p id="entryNicknameHint">使用原有昵称，可在本机继续查看预约。</p>
         </div>
         <p id="webGuestNotice" hidden>正式会员请使用微信小程序登录。网页可查看门店活动。</p>
         <button id="enterShop" class="primary" type="submit">进入顾客端</button>
       </form>
       <form id="staffEntry" hidden>
         <label for="entryCredential">工作人员凭证</label>
-        <input id="entryCredential" type="password" maxlength="256" autocomplete="off" required>
-        <p>请使用管理员发放的凭证，权限由后台核验。</p>
+        <input id="entryCredential" type="password" maxlength="256" autocomplete="off" placeholder="输入工作人员凭证" aria-describedby="entryStaffHint" required>
+        <p id="entryStaffHint">使用门店管理员发放的凭证。</p>
         <button id="enterStaff" class="primary" type="submit">登录工作台</button>
       </form>
       <p id="entryMessage" role="status">正在连接门店…</p>
