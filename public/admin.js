@@ -15,7 +15,8 @@ function createModuleButton(panel, heading, activate) {
   icon.className='module-tile-icon';
   icon.setAttribute('aria-hidden','true');
   const artwork=getComputedStyle(panel).getPropertyValue('--module-art').trim();
-  if (artwork) icon.style.backgroundImage=artwork;
+  if (panel.dataset.atlas) icon.dataset.atlas=panel.dataset.atlas;
+  else if (artwork) icon.style.backgroundImage=artwork;
   const label=document.createElement('strong');
   label.textContent=heading.textContent;
   button.append(icon,label);
@@ -109,7 +110,29 @@ $('adminLogout').onclick=()=>{$('token').value='';clearStaffWorkspace();location
 function inputTime(value){return value?new Date(value-new Date().getTimezoneOffset()*60000).toISOString().slice(0,19):'';}
 function fill(){const s=sessionItems.find(s=>s.id===selected);if(!s)return;for(const key of ['title','location','capacity','notes','held','banner'])$(key).value=s[key]??'';$('visit_start').value=inputTime(s.visit_start);$('visit_end').value=inputTime(s.visit_end);$('starts').value=inputTime(s.starts);$('ends').value=inputTime(s.ends);$('paused').checked=!!s.paused;$('draft').checked=!!s.draft;$('bannerPreview').hidden=!s.banner;if(s.banner)$('bannerPreview').src=s.banner;}
 let loadVersion=0;
-async function load(){const version=++loadVersion;const data=await api('admin?'+listQuery());if(version!==loadVersion)return;page=data.page;total=data.total;$('pageInfo').textContent=page+' / '+Math.max(1,Math.ceil(total/pageSize))+' 页，共 '+total+' 条';$('prevPage').disabled=page<=1;$('nextPage').disabled=page*pageSize>=total;actor=data.actor;bookings=data.bookings.filter(b=>b.session===selected);rows();const roleLabel={super:'超级管理员',operator:'运营',verifier:'核销员',readonly:'只读'}[actor.role];$('roleInfo').textContent=actor.name===roleLabel?roleLabel:actor.name+' · '+roleLabel;const edit=['super','operator'].includes(actor.role);const verificationOnly=actor.role==='verifier';for(const id of ['adminSessions','adminBookings','adminLogs','adminStock'])$(id).hidden=verificationOnly;$('adminVerification').hidden=actor.role==='readonly';for(const field of $('adminSessions').querySelectorAll('input,select,textarea,button'))field.disabled=!edit;$('sessionActions').hidden=!edit;for(const id of ['save','newSession'])$(id).disabled=!edit;$('undo').disabled=actor.role!=='super';$('undo').hidden=actor.role!=='super';$('pointsPanel').hidden=!edit;$('rewardPanel').hidden=!edit;$('mallAdminPanel').hidden=actor.role==='verifier';$('auditExportPanel').hidden=actor.role==='verifier';$('remindersPanel').hidden=actor.role==='verifier';$('customersPanel').hidden=actor.role==='verifier';$('fulfillmentPanel').hidden=!['super','operator','verifier'].includes(actor.role);$('verify').disabled=!['super','operator','verifier'].includes(actor.role);$('scan').disabled=$('verify').disabled;$('export').disabled=actor.role==='verifier';$('staffPanel').hidden=actor.role!=='super';$('backupPanel').hidden=actor.role!=='super';$('blockPanel').hidden=!edit;renderAdminModules();$('staffList').textContent=data.staff.map(s=>s.name+' / '+s.role+' / '+(s.enabled?'启用':'已停用')).join('，');$('logs').replaceChildren();for(const log of data.logs){const p=document.createElement('p');p.textContent=new Date(log.created).toLocaleString()+' '+log.action+' '+log.detail;$('logs').append(p);}const items=await api('sessions');if(version!==loadVersion)return;sessionItems=items;$('session').replaceChildren();for(const s of sessionItems){const o=document.createElement('option');o.value=s.id;o.textContent=s.title+(s.draft?'（草稿）':'');$('session').append(o);}$('session').value=selected;fill();if(['super','operator','verifier'].includes(actor.role))await showPending();if(version!==loadVersion)return;if(actor.role!=='verifier')await exportJobs();if(version!==loadVersion)return;if(actor.role==='super')await loadPolicy();if(edit&&version===loadVersion){const blocked=await api('blocked');if(version!==loadVersion)return;$('blockedList').textContent=blocked.map(item=>({user:'会员',phone:'手机号',openid:'OpenID'}[item.kind||'user'])+' '+item.user+'（'+item.reason+'）').join('，')||'当前无受限身份';}}
+const roleLabels={super:'超级管理员',operator:'运营',verifier:'核销员',readonly:'只读'};
+function renderStaffList(staff) {
+  const list=$('staffList');
+  list.replaceChildren();
+  for (const person of staff) {
+    const row=document.createElement('li');
+    const name=document.createElement('strong');
+    const role=document.createElement('span');
+    const status=document.createElement('span');
+    name.textContent=person.name;
+    role.textContent=roleLabels[person.role] || person.role;
+    status.textContent=person.enabled?'启用':'已停用';
+    status.className=person.enabled?'staff-active':'staff-disabled';
+    row.append(name,role,status);
+    list.append(row);
+  }
+  if (!staff.length) {
+    const empty=document.createElement('li');
+    empty.textContent='还没有工作人员账号。';
+    list.append(empty);
+  }
+}
+async function load(){const version=++loadVersion;const data=await api('admin?'+listQuery());if(version!==loadVersion)return;page=data.page;total=data.total;$('pageInfo').textContent=page+' / '+Math.max(1,Math.ceil(total/pageSize))+' 页，共 '+total+' 条';$('prevPage').disabled=page<=1;$('nextPage').disabled=page*pageSize>=total;actor=data.actor;bookings=data.bookings.filter(b=>b.session===selected);rows();const roleLabel=roleLabels[actor.role];$('roleInfo').textContent=actor.name===roleLabel?roleLabel:actor.name+' · '+roleLabel;const edit=['super','operator'].includes(actor.role);const verificationOnly=actor.role==='verifier';for(const id of ['adminSessions','adminBookings','adminLogs','adminStock'])$(id).hidden=verificationOnly;$('adminVerification').hidden=actor.role==='readonly';for(const field of $('adminSessions').querySelectorAll('input,select,textarea,button'))field.disabled=!edit;$('sessionActions').hidden=!edit;for(const id of ['save','newSession'])$(id).disabled=!edit;$('undo').disabled=actor.role!=='super';$('undo').hidden=actor.role!=='super';$('pointsPanel').hidden=!edit;$('rewardPanel').hidden=!edit;$('mallAdminPanel').hidden=actor.role==='verifier';$('auditExportPanel').hidden=actor.role==='verifier';$('remindersPanel').hidden=actor.role==='verifier';$('customersPanel').hidden=actor.role==='verifier';$('fulfillmentPanel').hidden=!['super','operator','verifier'].includes(actor.role);$('verify').disabled=!['super','operator','verifier'].includes(actor.role);$('scan').disabled=$('verify').disabled;$('export').disabled=actor.role==='verifier';$('staffPanel').hidden=actor.role!=='super';$('backupPanel').hidden=actor.role!=='super';$('blockPanel').hidden=!edit;renderAdminModules();renderStaffList(data.staff);$('logs').replaceChildren();for(const log of data.logs){const p=document.createElement('p');p.textContent=new Date(log.created).toLocaleString()+' '+log.action+' '+log.detail;$('logs').append(p);}const items=await api('sessions');if(version!==loadVersion)return;sessionItems=items;$('session').replaceChildren();for(const s of sessionItems){const o=document.createElement('option');o.value=s.id;o.textContent=s.title+(s.draft?'（草稿）':'');$('session').append(o);}$('session').value=selected;fill();if(['super','operator','verifier'].includes(actor.role))await showPending();if(version!==loadVersion)return;if(actor.role!=='verifier')await exportJobs();if(version!==loadVersion)return;if(actor.role==='super')await loadPolicy();if(edit&&version===loadVersion){const blocked=await api('blocked');if(version!==loadVersion)return;$('blockedList').textContent=blocked.map(item=>({user:'会员',phone:'手机号',openid:'OpenID'}[item.kind||'user'])+' '+item.user+'（'+item.reason+'）').join('，')||'当前无受限身份';}}
 async function run(fn){try{const message=await fn();$('message').textContent=typeof message==='string'?message:'操作完成';}catch(e){$('message').textContent=e.message;}}
 $('load').onclick=()=>run(async()=>{
   if (!$('token').value.trim()) throw Error('请输入工作人员凭证');
