@@ -7,14 +7,14 @@ from pathlib import Path
 
 class Row:
     def __init__(self, description, values):
-        self.names = [column[0] for column in description]
+        self.names = [column[0].lower() for column in description]
         self.values = tuple(values)
 
     def keys(self):
         return self.names
 
     def __getitem__(self, key):
-        return self.values[self.names.index(key)] if isinstance(key, str) else self.values[key]
+        return self.values[self.names.index(key.lower())] if isinstance(key, str) else self.values[key]
 
     def __iter__(self):
         return iter(self.values)

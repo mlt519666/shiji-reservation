@@ -167,7 +167,7 @@ def validate_backup(path):
             'logs':{'id','action','detail','created'},
         }
         for table,columns in expected.items():
-            actual={r[1] for r in db.execute('PRAGMA table_info('+table+')')}
+            actual={r[1].lower() for r in db.execute('PRAGMA table_info('+table+')')}
             if not columns.issubset(actual): raise ValueError('备份字段不匹配')
         if 'settings' in tables:
             for key,value in db.execute('SELECT key,value FROM settings'):
