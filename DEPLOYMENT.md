@@ -26,6 +26,29 @@
 
 ## 第一阶段 公网体验环境
 
+### 无自有域名时使用 workers.dev
+
+Cloudflare Workers 可提供固定 HTTPS 地址。Workers VPC 将请求通过命名连接器转发到现有 Python 服务，账户、预约、积分和上传文件继续保存在源站的持久化目录。源站和连接器需要持续在线。
+
+```mermaid
+flowchart LR
+  A["手机"] --> B["固定 workers.dev HTTPS"]
+  B --> C["Workers VPC · 命名连接器"]
+  C --> D["Python · 统一登录 /"]
+  D --> E["顾客端"]
+  D --> F["工作人员端"]
+  E --> G["持久化 SQLite"]
+  F --> G
+```
+
+1. 按下节制作数据库和海报快照。正式切换前停止旧入口写入，再取最终快照，沿用选定数据库和持久化路径。
+2. 在源站运行完整应用，设置 `APP_PORT=8143`、`APP_EDGE=node`、`TRUST_CLOUDFLARE=1`、`STAFF_PASSWORD_ONLY=1`，用固定的 `ADMIN_TOKEN`。应用监听 `127.0.0.1:8143`。
+3. 在 Cloudflare 控制台创建命名 Tunnel，在同一主机用 QUIC 连接。在 Workers VPC 新建 HTTP 服务，选择该连接器并设置目标 `127.0.0.1:8143`。连接器需要访问 Cloudflare 的出站 UDP 7844。
+4. 把 `deploy/wrangler.example.toml` 复制为同目录下的部署配置并填入 VPC 服务 ID。通过 Wrangler 发布 `deploy/workers-origin.mjs`。Worker 仅读写绑定的拾集源站，登录及业务权限仍由应用验证。
+5. 以顾客和工作人员分别验收统一首页、预约、会员码、积分、兑换和后台权限。重启后复核同一顾客的既有记录。通过后将正式地址写回 README。
+
+[Workers VPC 设置](https://developers.cloudflare.com/workers-vpc/get-started/) · [workers.dev 路由](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+
 ### Cloudflare 固定 HTTPS
 
 顾客和工作人员访问同一个 HTTPS 首页 `/`。顾客自行注册，工作人员凭邀请码注册，服务端按账号角色授权。直接打开后台时，没有工作人员会话会跳回统一首页。Cloudflare 使用账号内的固定域名与命名 Tunnel，业务进程和 SQLite 在一台持续在线的主机上运行。

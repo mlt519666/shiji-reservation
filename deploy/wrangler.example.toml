@@ -1,0 +1,9 @@
+name = "shiji-reservation"
+main = "workers-origin.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = true
+preview_urls = false
+
+[[vpc_services]]
+binding = "SHIJI_ORIGIN"
+service_id = "REPLACE_WITH_SHIJI_VPC_SERVICE_ID"
