@@ -695,7 +695,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if REMINDER_STATE['lastError']:alerts.append(REMINDER_STATE['lastError'])
                     uncertain=db.execute("SELECT count(*) FROM reminder_jobs WHERE status IN ('failed','unknown')").fetchone()[0]
                     if uncertain:alerts.append(str(uncertain)+'个提醒失败或结果待核对')
-                    return self.reply({'serverTime':now(),'uptimeSeconds':int((now()-STARTED_AT)/1000),'database':'ok','databaseBytes':Path(DB).stat().st_size,'diskFreeBytes':free,'sessions':db.execute('SELECT count(*) FROM sessions').fetchone()[0],'bookings':db.execute('SELECT count(*) FROM bookings').fetchone()[0],'backup':BACKUP_STATE,'reminderWorker':REMINDER_STATE,'rateBuckets':len(RATE_BUCKETS),'alerts':alerts})
+                    return self.reply({'serverTime':now(),'uptimeSeconds':int((now()-STARTED_AT)/1000),'database':'ok','databaseBytes':Path(DB).stat().st_size if Path(DB).is_file() else None,'diskFreeBytes':free,'sessions':db.execute('SELECT count(*) FROM sessions').fetchone()[0],'bookings':db.execute('SELECT count(*) FROM bookings').fetchone()[0],'backup':BACKUP_STATE,'reminderWorker':REMINDER_STATE,'rateBuckets':len(RATE_BUCKETS),'alerts':alerts})
                 if url.path=='/api/backup-policy':
                     if actor['role']!='super': return self.reply({'error':'权限不足'},403)
                     return self.reply({'policy':backup_policy(),'state':BACKUP_STATE})
