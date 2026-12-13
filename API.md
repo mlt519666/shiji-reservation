@@ -25,6 +25,7 @@
 | 方法及路径 | 权限 | 输入/说明 |
 | --- | --- | --- |
 | GET /api/admin | 四级角色 | session,page,size,search,status；核销员不返回完整名单、员工及审计信息 |
+| GET /api/staff/me | 四级角色 | 登录校验，仅返回有效工作人员的 `actor.name` 与 `actor.role`。凭证失效、停用或顾客身份返回 403 |
 | POST /api/session/create、/api/session | super/operator | title,location,starts,ends,capacity,held,paused,draft,notes,banner,visit_start,visit_end；修改时含session；秒精度配置 |
 | POST /api/banner | super/operator | data为PNG/JPEG/WebP图片的Base64，最大2MB；返回path后保存场次 |
 | POST /api/verify | super/operator/verifier | session及token或code，可选device；离线重传code+operationId。已核销返回changed=false及原核销人/时间 |

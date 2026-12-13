@@ -436,6 +436,10 @@ class Flows(unittest.TestCase):
 
     def test_full_flow(self):
         tokens={role:self.request('staff',{'name':role,'role':role})[1]['token'] for role in ['operator','verifier','readonly']}
+        self.assertEqual(self.request('staff/me',token='')[0],403)
+        self.assertEqual(self.request('staff/me')[1],{'actor':{'name':'超级管理员','role':'super'}})
+        for role, credential in tokens.items():
+            self.assertEqual(self.request('staff/me',token=credential)[1],{'actor':{'name':role,'role':role}})
         config={'title':'测试场次','location':'测试门店','starts':0,'capacity':10}
         sid=self.request('session/create',config,tokens['operator'])[1]['session']
         self.assertEqual(self.request('session/create',config,tokens['readonly'])[0],403)
@@ -461,6 +465,7 @@ class Flows(unittest.TestCase):
         self.assertEqual(self.request('session',{**config,'session':sid,'capacity':9})[0],400)
         self.assertEqual(self.request('staff',{'name':'bad','role':'super'},tokens['operator'])[0],403)
         self.request('staff/disable',{'name':'verifier'})
+        self.assertEqual(self.request('staff/me',token=tokens['verifier'])[0],403)
         self.assertEqual(self.request('verify',data,tokens['verifier'])[0],403)
         self.assertEqual(self.request('admin',token=tokens['readonly'])[1]['actor']['role'],'readonly')
         self.assertGreater(len(self.request('admin')[1]['logs']),0)

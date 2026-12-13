@@ -50,7 +50,7 @@ POST_APIS = {
 }
 PAGES = {
     "/", "/index.html", "/customer.css", "/app.js", "/member.js", "/mall.js",
-    "/reminders.js", "/storefront.js",
+    "/reminders.js", "/storefront.js", "/staff-entry.html",
 }
 ART = re.compile(r"/(?:ui-art|shop-art)/[a-z0-9-]+\.webp|/fonts/[a-z0-9-]+\.woff2?")
 CUSTOMER_SCRIPTS = ("app.js", "member.js", "mall.js", "reminders.js", "storefront.js")
@@ -121,6 +121,7 @@ class PreviewHandler(server.Handler):
         public = ROOT / "public"
         if path in ("/", "/index.html"):
             html = (public / "index.html").read_text(encoding="utf-8")
+            html = html.replace('href="/admin.html"', 'href="/staff-entry.html"')
             scripts = list(SCRIPT_TAGS.finditer(html))
             if tuple(script[1] for script in scripts) == CUSTOMER_SCRIPTS:
                 version = "-".join(dict.fromkeys(script[2] for script in scripts))

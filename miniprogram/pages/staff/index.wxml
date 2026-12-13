@@ -1,0 +1,12 @@
+<view class="entry">
+  <view class="masthead"><view class="title">门店工作台</view><view wx:if="{{actor}}" class="hint">{{actor.name}} · {{role.label}}</view></view>
+  <view class="panel" wx:if="{{actor}}">
+    <view class="hint">{{role.summary}}</view>
+    <button wx:if="{{role.canVerify}}" class="primary" bindtap="openVerification">到店核销与兑换领取</button>
+    <button wx:if="{{hasWebView}}" class="primary" bindtap="openAdmin">打开门店后台</button>
+    <button class="link" bindtap="copyAdmin">复制门店后台地址</button>
+    <view class="hint">网页后台使用同一工作人员凭证独立登录。</view>
+  </view>
+  <view class="message" wx:if="{{message}}">{{message}}</view>
+  <button class="link" bindtap="switchIdentity">退出工作台 · 切换身份</button>
+</view>

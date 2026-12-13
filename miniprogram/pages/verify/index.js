@@ -1,26 +1,21 @@
 Page({
-  data: {token: '', sessions: [], selected: 0, result: '', code: '', staff: '', pending: [], busy: false},
+  data: {sessions: [], selected: 0, result: '', code: '', staff: '', pending: [], busy: false},
   onLoad() {
-    this.request('sessions').then(sessions => this.setData({sessions})).catch(error => this.setData({result: error.message}));
+    const session = getApp().globalData.staffSession;
+    if (!session || !['super','operator','verifier'].includes(session.actor.role)) {
+      wx.redirectTo({url:session?'/pages/staff/index':'/pages/login/index'});
+      return;
+    }
     this.networkListener = state => {if (state.isConnected && this.actor) this.sync();};
     wx.onNetworkStatusChange(this.networkListener);
+    this.login().then(() => {
+      if (this.actor) return this.request('sessions').then(sessions => this.setData({sessions}));
+    }).catch(error => this.setData({result:error.message}));
   },
-  onUnload() {wx.offNetworkStatusChange(this.networkListener);},
+  onUnload() {if(this.networkListener)wx.offNetworkStatusChange(this.networkListener);},
   request(path, data) {
-    return new Promise((resolve, reject) => wx.request({
-      url: getApp().globalData.baseUrl + '/api/' + path,
-      method: data ? 'POST' : 'GET', timeout: 8000,
-      header: this.data.token ? {Authorization: 'Bearer ' + this.data.token} : {}, data,
-      success: response => {
-        if (response.statusCode >= 200 && response.statusCode < 300) return resolve(response.data);
-        const error = Error(response.data.error || '操作失败');
-        error.status = response.statusCode;
-        reject(error);
-      },
-      fail: () => reject(Error('网络异常，请连接网络后重试'))
-    }));
+    return getApp().staffRequest(path,data);
   },
-  token(event) {this.actor = null; this.setData({token: event.detail.value, staff: '', pending: []});},
   store(event) {this.setData({store:event.detail.value});},
   async fulfill() {
     if(!this.actor||this.data.busy)return;this.setData({busy:true});
@@ -31,7 +26,7 @@ Page({
   async login() {
     if(this.data.busy)return;this.actor=null;this.setData({staff:'',pending:[],busy:true});
     try {
-      const data = await this.request('admin');
+      const data = await this.request('staff/me');
       if (!['super', 'operator', 'verifier'].includes(data.actor.role)) throw Error('该角色没有核销权限');
       this.actor = data.actor;
       this.setData({staff: data.actor.name, result: '工作人员身份已确认'});

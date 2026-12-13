@@ -590,6 +590,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.reply({'token':token,'status':row['status'],'expiresIn':30,
                         'image':'data:image/png;base64,'+base64.b64encode(buffer.getvalue()).decode()})
                 if not actor: return self.reply({'error':'工作人员凭证无效'},403)
+                if url.path=='/api/staff/me':
+                    return self.reply({'actor':actor})
                 if url.path=='/api/customer-admin':
                     if actor['role'] not in ('super','operator','readonly'):return self.reply({'error':'权限不足'},403)
                     search=query.get('search',[''])[0][:100];page=max(1,int(query.get('page',['1'])[0]));size=20

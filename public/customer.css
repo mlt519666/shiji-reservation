@@ -1,6 +1,6 @@
-@font-face{font-family:'Shiji Street Text';src:url('/fonts/shiji-street-text.woff?v=2') format('woff');font-display:swap}
-@font-face{font-family:'Shiji Street Ink';src:url('/fonts/shiji-street-ink.woff?v=2') format('woff');font-display:swap}
-@font-face{font-family:'Shiji Glitch Drive';src:url('/fonts/shiji-glitch-drive.woff?v=2') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Street Text';src:url('/fonts/shiji-street-text.woff?v=3') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Street Ink';src:url('/fonts/shiji-street-ink.woff?v=3') format('woff');font-display:swap}
+@font-face{font-family:'Shiji Glitch Drive';src:url('/fonts/shiji-glitch-drive.woff?v=3') format('woff');font-display:swap}
 @font-face{font-family:'Shiji Ticket Price';src:url('/fonts/shiji-ticket-price.woff') format('woff');font-display:swap}
 :root{
   --customer-font:'Shiji Street Text','PingFang SC','Microsoft YaHei',sans-serif;
@@ -358,8 +358,10 @@
   box-shadow:0 3px 0 #153566,0 6px 10px #33578a38;
 }
 .mine-grid button strong{
-  font:850 clamp(11px,3.5vw,14px)/1.2 var(--customer-font);max-width:100%;overflow-wrap:anywhere;
+  font:520 clamp(11px,3.5vw,14px)/1.25 var(--customer-font);
+  font-synthesis:none;max-width:100%;overflow-wrap:anywhere;
 }
+.mine-admin-link {display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:13px;color:#244773;margin:0 0 12px}
 .mine-grid .dock-icon{
   width:34px;height:32px;color:var(--tile-ink);border-color:var(--tile-depth);overflow:hidden;
   background:linear-gradient(150deg,#f7fbff 12%,var(--tile) 45%,#fff 53%,var(--tile-depth));

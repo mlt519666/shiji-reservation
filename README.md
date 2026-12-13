@@ -105,6 +105,10 @@ python server.py
 
 在微信开发者工具导入`miniprogram/`。配置真实AppID、HTTPS API域名、开发/体验成员及平台隐私指引；`touristappid`和本机地址只用于本地代码准备。AppSecret只能保存在服务端环境。
 
+小程序首屏选择顾客或工作人员。顾客使用微信登录，体验模式由服务器允许体验入口。工作人员输入管理员发放的凭证，服务端识别四级角色，再进入对应工作台。核销员、运营和超管可以打开原生核销与兑换领取，只读账号从工作台使用网页后台查看授权数据。工作人员凭证只保留在本次小程序会话内。
+
+完整后台入口在顾客页面「我的 → 门店后台」。本机使用 `http://127.0.0.1:8000/admin.html`，顾客公网体验链接显示后台位置说明。若需从微信内打开完整后台，在 `miniprogram/app.js` 中设置 `adminWebUrl` 为正式后台 HTTPS 地址，并在微信设置中配置该网页的业务域名。网页后台独立核验凭证，小程序不会把凭证放进网址。
+
 服务端环境变量模板：[deploy/environment.example](deploy/environment.example)。`server.py`读取进程环境，不会自动加载`.env`文件。Linux部署可通过systemd的EnvironmentFile加载。
 
 ```powershell

@@ -1,6 +1,9 @@
 {
   "pages": [
+    "pages/login/index",
     "pages/index/index",
+    "pages/staff/index",
+    "pages/admin/index",
     "pages/verify/index",
     "pages/member/index",
     "pages/mall/index",

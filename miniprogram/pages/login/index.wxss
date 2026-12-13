@@ -1,0 +1,14 @@
+page {background:#edf5ff;color:#203b68}
+.entry {padding:52rpx 28rpx}
+.masthead {padding:44rpx 30rpx;background:linear-gradient(140deg,#d8ebff,#efe4ff);border:2rpx solid white;border-radius:32rpx}
+.brand {font-size:65rpx;font-weight:900;line-height:1.05;color:#21569b}
+.title {margin-top:12rpx;font-size:33rpx;font-weight:700}
+.panel {margin-top:22rpx;padding:26rpx;background:white;border-radius:28rpx;box-shadow:0 8rpx 0 #d5e4f9}
+.choices {display:flex;gap:14rpx;margin-bottom:24rpx}
+.choices button {flex:1;margin:0;color:#264675;background:#e6f1fe;font-size:29rpx}
+.choices .active,.primary {color:white;background:#284f99}
+.primary {margin-top:18rpx;font-size:31rpx;font-weight:700}
+.input {padding:20rpx 16rpx;height:52rpx;border-radius:16rpx;background:#f0f6ff;border:2rpx solid #bbd1ee}
+.consent,.hint,.message {font-size:26rpx;margin-top:16rpx}
+.link {color:#24568e;background:transparent;margin:0;font-size:26rpx}
+.message {color:#8f3048}

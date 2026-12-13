@@ -18,12 +18,11 @@ Page({
  async login(){
   if(this.data.busy)return;if(!this.data.agreed)return this.setData({message:'请先阅读并同意隐私说明'});
   this.setData({busy:true});
-  try{const login=await new Promise((resolve,reject)=>wx.login({success:resolve,fail:()=>reject(Error('微信登录失败，请重试'))}));
-   const result=await getApp().request('auth/login',{code:login.code,privacyAccepted:true,privacyVersion:this.data.config.privacyVersion,nickname:this.data.nickname});
-   wx.setStorageSync('customerAuth',result);this.setData({message:'登录成功',page:1});await this.refresh();
+  try{await getApp().loginCustomer(this.data.config.privacyVersion,this.data.nickname);
+   this.setData({message:'登录成功',page:1});await this.refresh();
   }catch(error){this.setData({message:error.message});}finally{this.setData({busy:false});}
  },
- async logout(){if(this.data.busy)return;this.setData({busy:true});try{await getApp().request('auth/logout',{});wx.removeStorageSync('customerAuth');this.setData({profile:null,bookings:[],reminders:[],message:'已退出登录'});}catch(error){this.setData({message:error.message});}finally{this.setData({busy:false});}},
+ async logout(){if(this.data.busy)return;this.setData({busy:true});try{await getApp().request('auth/logout',{});wx.removeStorageSync('customerAuth');wx.reLaunch({url:'/pages/login/index'});}catch(error){this.setData({message:error.message});}finally{this.setData({busy:false});}},
  async saveName(){try{await getApp().request('auth/profile',{nickname:this.data.nickname});const saved=wx.getStorageSync('customerAuth');if(saved)wx.setStorageSync('customerAuth',{...saved,nickname:this.data.nickname});await this.refresh();}catch(error){this.setData({message:error.message});}},
  async phone(event){if(!event.detail.code)return this.setData({message:'未授权手机号，不影响免费预约'});try{await getApp().request('auth/phone',{code:event.detail.code});await this.refresh();this.setData({message:'手机号已绑定'});}catch(error){this.setData({message:error.message});}},
  openBooking(event){const b=this.data.bookings.find(item=>item.id===event.currentTarget.dataset.id);if(!b)return;wx.setStorageSync('selectedSession',b.session);wx.setStorageSync('ticket:'+b.session+':'+b.user,b.code);wx.navigateTo({url:'/pages/member/index?code='+encodeURIComponent(b.code)});},

@@ -1,0 +1,26 @@
+<view class="entry">
+  <view class="masthead">
+    <view class="brand">拾集</view>
+    <view class="title">选择登录身份</view>
+  </view>
+  <view class="panel">
+    <view class="choices">
+      <button class="{{mode==='customer'?'active':''}}" data-mode="customer" bindtap="select" disabled="{{busy}}">顾客</button>
+      <button class="{{mode==='staff'?'active':''}}" data-mode="staff" bindtap="select" disabled="{{busy}}">工作人员</button>
+    </view>
+    <view wx:if="{{mode==='customer'}}">
+      <view wx:if="{{config.authMode==='wechat'}}" class="consent">
+        <button class="link" bindtap="privacy">阅读隐私与会员说明</button>
+        <checkbox-group bindchange="agree"><label><checkbox value="agree" checked="{{agreed}}" disabled="{{busy}}"/>我已阅读并同意</label></checkbox-group>
+      </view>
+      <button class="primary" bindtap="enterCustomer" disabled="{{busy || !config}}">{{config.authMode==='demo'?'进入顾客体验':'微信登录并继续'}}</button>
+      <button wx:if="{{!config}}" class="link" bindtap="onLoad">重新连接</button>
+    </view>
+    <view wx:else>
+      <input class="input" password maxlength="256" placeholder="工作人员凭证" bindinput="credential" bindconfirm="enterStaff" disabled="{{busy}}"/>
+      <button class="primary" bindtap="enterStaff" disabled="{{busy}}">登录工作台</button>
+      <view class="hint">由后台分配角色，凭证由管理员发放。</view>
+    </view>
+    <view wx:if="{{message}}" class="message">{{message}}</view>
+  </view>
+</view>
