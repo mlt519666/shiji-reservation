@@ -17,7 +17,7 @@ let customerPage=1;
 async function loadCustomers(){
  const result=await api('customer-admin?'+new URLSearchParams({page:customerPage,search:$('customerSearch').value}));customerPage=result.page;$('customerList').replaceChildren();
  for(const item of result.items){const row=document.createElement('p');row.textContent=item.nickname+' / '+item.user+' / '+(item.phone||'未授权手机号')+' / '+item.balance+'积分';
-  if(['super','operator'].includes(actor?.role)){const button=document.createElement('button');button.textContent='填入积分登记';button.onclick=()=>{$('pointsUser').value=item.user;$('pointsUser').focus();};row.append(button);}$('customerList').append(row);}
+  if(['super','operator'].includes(actor?.role)){const button=document.createElement('button');button.textContent='填入积分登记';button.onclick=()=>{$('pointsUser').value=item.user;openAdminModule('pointsPanel');$('pointsUser').focus();};row.append(button);}$('customerList').append(row);}
  if(!result.items.length)$('customerList').textContent='暂无符合条件的微信会员。真实登录后自动建立档案。';
  $('customerPage').textContent=result.page+'页 / 共'+result.total+'人';$('customerPrev').disabled=result.page<=1;$('customerNext').disabled=result.page*result.size>=result.total;
 }

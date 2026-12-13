@@ -48,11 +48,39 @@
 .admin-signin #token {width:min(100%,370px)}
 #message,#roleInfo {margin:7px 0 0;color:#425a84}
 #message:empty,#roleInfo:empty {display:none}
+.admin-main:has(#adminWorkspace:not([hidden])) .admin-signin {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+}
+.admin-main:has(#adminWorkspace:not([hidden])) .admin-signin :is(label,#token,#load) {display:none}
+.admin-main:has(#adminWorkspace:not([hidden])) #roleInfo {order:-1;margin:0;font-weight:700}
+.admin-main:has(#adminWorkspace:not([hidden])) #message {flex-basis:100%;order:1;margin:0}
+.admin-main:has(#adminWorkspace:not([hidden])) .admin-signin .admin-actions {margin:0}
 .admin-main .admin-current {display:block;margin:17px 0;padding:14px 16px}
 .admin-current select {margin-bottom:0}
-.admin-main .grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+#adminWorkspace:not(.show-session) .admin-current {display:none}
+[data-admin-module]:not(.module-open),[data-ops-module]:not(.module-open) {display:none}
+.module-menu {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+  margin:20px 0;padding:15px;border:1px solid #c5d6f0;border-radius:20px;
+  background:linear-gradient(145deg,#f5faffea,#f8f2ffcc);
+}
+.admin-main .module-tile {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  min-width:0;min-height:99px;margin:0;padding:9px 5px;
+  border-color:#b3d0f0;border-radius:15px;text-align:center;line-height:1.3;overflow-wrap:anywhere;
+  background:linear-gradient(140deg,#f9fcff,#dcecff);box-shadow:0 4px #b9cfea;
+}
+.admin-main .module-tile:nth-child(3n+2) {background:linear-gradient(140deg,#fbf9ff,#ebe4ff);border-color:#c6bcec;box-shadow:0 4px #cec2ee}
+.admin-main .module-tile:nth-child(3n) {background:linear-gradient(140deg,#f8fdfc,#dbf2ee);border-color:#b5d8da;box-shadow:0 4px #b7d9dc}
+.admin-main .module-tile[aria-expanded=true] {color:#fff;background:#38549a;box-shadow:0 4px #263d76}
+.module-tile-icon {
+  width:43px;height:43px;flex:none;border:1px solid #bfcef5;border-radius:11px;
+  background:#f8fbff url("/ui-art/receipt.webp") center/cover;box-shadow:0 3px #b6c5eb;
+}
+.module-tile strong {font-size:14px;font-weight:700}
+.admin-main .module-back {margin:2px 0 0}
+.ops-menu {margin:12px 0;background:#eef4ff}
 .card {min-width:0;margin:16px 0;padding:clamp(14px,3.2vw,23px);overflow-wrap:anywhere}
-.grid .card {margin:0}
 .card h2 {
   display:flex;align-items:center;gap:9px;margin:0 0 12px;
   color:#223e79;font-size:clamp(19px,4vw,23px);line-height:1.3;
@@ -103,7 +131,6 @@
 }
 #auditExportPanel,#sessionActions {margin:12px 0;padding:12px;border:1px solid #d2dff6;border-radius:12px;background:#f4f7ff}
 .admin-main video {width:100%;max-height:300px;background:#172443;border-radius:12px}
-.ops-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .ops-section {
   min-width:0;padding:13px;border:1px solid #cad8f2;border-top:3px solid #85aaf0;border-radius:12px;
   background:linear-gradient(135deg,#f8fcff,#eef4ff);
@@ -112,7 +139,12 @@
 .ops-section p {color:var(--muted);font-size:14px}
 .ops-section :is(input:not([type=checkbox]),select,textarea) {display:block;width:100%;margin-right:0}
 .ops-archive,.ops-policy {border-top-color:#b0a0e6;background:linear-gradient(135deg,#fdfcff,#f1edff)}
-.ops-restore {grid-column:1/-1;border-top-color:#d891aa;background:linear-gradient(135deg,#fffcfd,#fdf0f5)}
-@media (max-width:700px) {
-  .admin-main .grid,.ops-grid {grid-template-columns:minmax(0,1fr)}
+.ops-restore {border-top-color:#d891aa;background:linear-gradient(135deg,#fffcfd,#fdf0f5)}
+.ops-health,.ops-member-rate,.ops-ip-rate {--module-art:url("/ui-art/settings.webp")}
+.ops-policy {--module-art:url("/ui-art/calendar.webp")}
+.ops-restore {--module-art:url("/ui-art/basket.webp")}
+@media (max-width:520px) {
+  .module-menu {grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px}
+  .admin-main .module-tile {min-height:96px}
+  .ops-menu {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
