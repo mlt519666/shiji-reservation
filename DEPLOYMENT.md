@@ -49,6 +49,24 @@ flowchart LR
 
 [Workers VPC 设置](https://developers.cloudflare.com/workers-vpc/get-started/) · [workers.dev 路由](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
+#### UDP 7844 不通时的 HTTPS 回源
+
+当前固定站点支持 `deploy/wrangler.relay.toml`。Worker 通过 Durable Object 把请求转给源站主动建立的加密 WebSocket 连接，使用 TCP 443。连接器只能访问本机拾集应用的回环端口。密码、预约、积分和订单继续保存在源站 SQLite。
+
+```mermaid
+flowchart LR
+  A["手机 / 电脑"] --> B["固定 workers.dev HTTPS"]
+  B --> C["Worker · 统一入口"]
+  D["源站连接器"] -->|"主动连接 · TLS 443"| C
+  D --> E["拾集应用 · 127.0.0.1:8143"]
+  E --> F["持久化 SQLite"]
+```
+
+1. 按上节制作快照并启动应用。继续使用既有的工作人员账号绑定密钥。迁移既有活动时可用 `APP_WELCOME_SESSION` 和 `APP_WELCOME_POINTS` 保留该场的预约赠分。
+2. 部署 `deploy/wrangler.relay.toml`，在 Worker 的 Secret 中配置 `SHIJI_CONNECTOR_KEY`。源站以私有文件保存同一值。Worker 和连接器发布都不包含业务库或密钥文件。
+3. 在源站安装 `websocket-client==1.9.0`。执行 `python deploy/origin_connector.py wss://<站点>/_shiji_origin_connect <密钥文件>`。服务进程和连接器需常驻。源站睡眠或断网时，固定地址会提示暂不可用。
+4. 公网验收应先连接隔离快照，用顾客和工作人员两种账号各走一遍。旧入口停止写入后，再从最后一次快照切换上线。重启应用并用新地址核对登录、预约、会员码、积分、兑换和权限。
+
 ### Cloudflare 固定 HTTPS
 
 顾客和工作人员访问同一个 HTTPS 首页 `/`。顾客自行注册，工作人员凭邀请码注册，服务端按账号角色授权。直接打开后台时，没有工作人员会话会跳回统一首页。Cloudflare 使用账号内的固定域名与命名 Tunnel，业务进程和 SQLite 在一台持续在线的主机上运行。

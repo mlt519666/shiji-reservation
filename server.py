@@ -4,6 +4,7 @@ import queue
 import points
 import mall
 import shop_demo
+from shop_catalog import NEW_PRODUCTS
 import audit_exports
 import admin_controls
 import customer_auth
@@ -37,6 +38,9 @@ RATE_LIMITS = dict(RATE_DEFAULTS)
 BACKUP_DIR = Path(os.environ.get('BACKUP_DIR', 'backups'))
 EXPORT_DIR = Path(os.environ.get('EXPORT_DIR', 'exports'))
 UPLOAD_DIR = Path(os.environ.get('UPLOAD_DIR', 'public/uploads'))
+WELCOME_SESSION = int(os.environ.get('APP_WELCOME_SESSION', '0'))
+WELCOME_POINTS = int(os.environ.get('APP_WELCOME_POINTS', '0'))
+REWARD_ART = {title: f'/shop-art/{asset}.webp' for asset, title, _, _ in NEW_PRODUCTS}
 EXPORT_WORKERS = ThreadPoolExecutor(max_workers=1)
 
 STATUS_CACHE = {}
@@ -585,7 +589,11 @@ class Handler(SimpleHTTPRequestHandler):
                     if profile:result['nickname']=profile['nickname']
                     return self.reply(result)
                 if url.path=='/api/mall':
-                    return self.reply(mall.listing(db,query.get('code',[''])[0],page=int(query.get('page',['1'])[0])))
+                    result=mall.listing(db,query.get('code',[''])[0],page=int(query.get('page',['1'])[0]))
+                    for reward in result['rewards']:
+                        if reward['kind']=='gift' and reward['title'] in REWARD_ART:
+                            reward['image']=REWARD_ART[reward['title']]
+                    return self.reply(result)
                 if url.path=='/api/mall-ticket':
                     user=mall.user_for(db,query.get('code',[''])[0])
                     order=query.get('order',[''])[0]
@@ -876,6 +884,11 @@ class Handler(SimpleHTTPRequestHandler):
                     if count>=session['capacity']-session['held']: return self.reply({'error':'名额已约满'},409)
                     bid = secrets.token_urlsafe(16); code = secrets.token_hex(12).upper()
                     db.execute('INSERT INTO bookings(id,user,session,code,created) VALUES(?,?,?,?,?)',(bid,user,sid,code,now()))
+                    if WELCOME_POINTS>0 and sid==WELCOME_SESSION:
+                        points.record(db,'拾集门店',{
+                            'user':user,'store':session['location'],'reference':'WELCOME-'+user,
+                            'kind':'earn','amount':WELCOME_POINTS,
+                        },now())
                     result = dict(db.execute('SELECT * FROM bookings WHERE id=?',(bid,)).fetchone())
                     db.execute('INSERT INTO stock_logs(session,delta,held_delta,reason,actor,created) VALUES(?,?,?,?,?,?)',(sid,-1,0,'预约成功',user,now()))
                 else:

@@ -1,0 +1,13 @@
+name = "shiji-reservation"
+main = "workers-relay.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "ORIGIN_RELAY"
+class_name = "OriginRelay"
+
+[[migrations]]
+tag = "relay-v1"
+new_sqlite_classes = ["OriginRelay"]
