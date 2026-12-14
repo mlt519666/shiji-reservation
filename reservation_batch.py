@@ -31,17 +31,22 @@ def execute(db, requests, current, limited, welcome=None):
     """Return (HTTP status, body) in input order. Caller owns database lock."""
     values=','.join('(?,?,?)' for _ in requests)
     parameters=[value for index,(token,sid) in enumerate(requests) for value in (index,customer_auth.digest(token),sid)]
-    rows=db.execute(f'''WITH requests(ordinal,token_hash,sid) AS (VALUES {values})
+    rows=db.execute(f'''WITH requests(ordinal,token_hash,sid) AS (VALUES {values}),
+      requested_sessions AS (SELECT DISTINCT sid FROM requests),
+      stock AS MATERIALIZED (
+        SELECT s.*,s.capacity-s.held-(SELECT COUNT(*) FROM bookings WHERE session=s.id) AS remaining
+        FROM requested_sessions r JOIN sessions s ON s.id=r.sid
+      )
       SELECT r.token_hash,r.sid,c.user,c.expires,p.phone,s.id AS found_session,
         s.draft,s.paused,s.starts,s.ends,s.location,b.id,b.code,b.status,b.created,
-        s.capacity-s.held-(SELECT COUNT(*) FROM bookings WHERE session=s.id) AS remaining,
+        s.remaining,
         EXISTS(SELECT 1 FROM blocked WHERE user=c.user) AS blocked_user,
         EXISTS(SELECT 1 FROM identity_blocks WHERE kind='openid'
           AND c.user LIKE 'wx:%' AND value=substr(c.user,4)) AS blocked_openid,
         (SELECT value FROM settings WHERE key='userReserveLimit') AS policy
       FROM requests r LEFT JOIN customer_sessions c ON c.token_hash=r.token_hash
       LEFT JOIN customer_profiles p ON p.user=c.user
-      LEFT JOIN sessions s ON s.id=r.sid
+      LEFT JOIN stock s ON s.id=r.sid
       LEFT JOIN bookings b ON b.user=c.user AND b.session=r.sid ORDER BY r.ordinal''',parameters).fetchall()
     credits={}
     if welcome and welcome[1]>0:
