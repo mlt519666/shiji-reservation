@@ -8,7 +8,7 @@ function createReservationIngress({port,key,agent,reply,invalidate}){
   function flush(){
     timer=null;if(active||closed||!queue.length)return;
     active=true;
-    const batch=queue.splice(0,500);
+    const batch=queue.splice(0,64);
     const started=performance.now();
     let finished=false;
     function complete(results,uncertain=false){
@@ -58,3 +58,4 @@ function createReservationIngress({port,key,agent,reply,invalidate}){
   return {accept,close(){closed=true;if(timer)clearTimeout(timer);for(const item of queue)if(!item.response.destroyed)reply(item.response,503,{error:'服务正在重启，请重试'});queue=[];}};
 }
 module.exports={createReservationIngress};
+
