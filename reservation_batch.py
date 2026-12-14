@@ -18,6 +18,15 @@ def quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def initialize(db):
+    # Remote libSQL does not support CREATE TEMP TABLE over its HTTP protocol.
+    # Rows exist only inside the same booking/points transaction and are removed
+    # before commit. Batch scoping prevents any cross-request identity mixing.
+    db.executescript('''CREATE TABLE IF NOT EXISTS reservation_awards(
+      batch TEXT NOT NULL,user TEXT NOT NULL,store TEXT NOT NULL,reference TEXT NOT NULL,
+      PRIMARY KEY(batch,user));''')
+
+
 def execute(db, requests, current, limited, welcome=None):
     """Return (HTTP status, body) in input order. Caller owns database lock."""
     values=','.join('(?,?,?)' for _ in requests)
@@ -73,18 +82,18 @@ def execute(db, requests, current, limited, welcome=None):
         welcome_sql=''
         if welcome and welcome[1]>0 and any(sid==welcome[0] for _,_,_,sid in pending):
             welcome_sid,quantity=welcome
+            batch=quote(secrets.token_urlsafe(18))
             welcome_sql=f'''
-              CREATE TEMP TABLE reservation_awards(user TEXT PRIMARY KEY,store TEXT,reference TEXT);
-              INSERT INTO reservation_awards SELECT b.user,s.location,'WELCOME-'||b.user
+              INSERT INTO reservation_awards SELECT {batch},b.user,s.location,'WELCOME-'||b.user
                 FROM bookings b JOIN sessions s ON s.id=b.session
                 WHERE b.session={welcome_sid} AND b.id IN ({','.join(quote(bid) for _,bid,_,_ in pending)})
                 AND NOT EXISTS(SELECT 1 FROM points_ledger WHERE store=s.location AND reference='WELCOME-'||b.user AND kind='earn');
-              INSERT OR IGNORE INTO members(user,balance) SELECT user,0 FROM reservation_awards;
+              INSERT OR IGNORE INTO members(user,balance) SELECT user,0 FROM reservation_awards WHERE batch={batch};
               INSERT INTO points_ledger(user,store,reference,kind,amount_cents,delta,balance_after,created,actor)
                 SELECT a.user,a.store,a.reference,'earn',{quantity*100},{quantity},m.balance+{quantity},{current},'拾集门店'
-                FROM reservation_awards a JOIN members m ON m.user=a.user;
-              UPDATE members SET balance=balance+{quantity} WHERE user IN (SELECT user FROM reservation_awards);
-              DROP TABLE reservation_awards;
+                FROM reservation_awards a JOIN members m ON m.user=a.user WHERE a.batch={batch};
+              UPDATE members SET balance=balance+{quantity} WHERE user IN (SELECT user FROM reservation_awards WHERE batch={batch});
+              DELETE FROM reservation_awards WHERE batch={batch};
             '''
         script=f'''BEGIN IMMEDIATE;
           WITH candidates(id,user,session,code,created,token_hash,ordinal) AS

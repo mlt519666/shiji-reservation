@@ -196,7 +196,7 @@ async function main() {
     loadGenerator:{eventLoopMaxMs:Math.round(eventLoop.max/1e6),eventLoopP99Ms:Math.round(eventLoop.percentile(99)/1e6)},
     reservations:{statuses:statusCounts,success:winners.length,uniqueCodes:new Set(winners.map(item=>item.data.code)).size,
       p50Ms:percentile(reservations.map(item=>item.ms),.5),p95Ms:percentile(reservations.map(item=>item.ms),.95),
-      p99Ms:percentile(reservations.map(item=>item.ms),.99),durationMs:reservationDuration},
+      p99Ms:percentile(reservations.map(item=>item.ms),.99),maxMs:Math.round(Math.max(...reservations.map(item=>item.ms))),durationMs:reservationDuration},
     scheduledTransition:{observed:firstAvailable.filter(value=>value!==null).length,
       withinOneSecond:firstAvailable.filter(value=>value!==null&&value<=1000).length,
       p99Ms:percentile(firstAvailable.filter(value=>value!==null),.99)},
@@ -214,6 +214,14 @@ async function main() {
   report.isolatedSessionHidden=closed.status===200;
   const finalBuild=await request('client-config');
   report.sameDeployment=finalBuild.status===200&&finalBuild.data.build===build.data.build;
+  report.acceptance={
+    repliesPassed:statusCounts[200]===100&&statusCounts[409]===400&&report.reservations.maxMs<report.reservationTimeoutMs,
+    stockPassed:winners.length===100&&report.reservations.uniqueCodes===100&&full.status===200&&full.data.remaining===0,
+    replayPassed:duplicates.length===10&&duplicates.every(Boolean),
+    automaticStatePassed:report.scheduledTransition.withinOneSecond===500&&report.replenishment.validBaseline&&report.replenishment.withinOneSecondOfUpdateResponse===500,
+    measurementValid:report.sameDeployment&&report.loadGenerator.eventLoopMaxMs<2000&&(!fixture.sse||(readySubscribers===500&&subscribersSawFull)),
+  };
+  report.acceptance.passed=Object.values(report.acceptance).every(Boolean)&&report.isolatedSessionHidden;
   fs.writeFileSync(process.argv[3],JSON.stringify({report,samples},null,2));
   console.log(JSON.stringify(report,null,2));
   agent.destroy();

@@ -121,6 +121,7 @@ def initialize():
         mall.initialize(db)
         shop_demo.initialize(db)
         customer_auth.initialize(db)
+        reservation_batch.initialize(db)
         admin_controls.initialize(db)
         reminders.initialize(db)
         alerts.initialize(db)

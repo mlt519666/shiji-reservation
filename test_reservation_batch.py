@@ -13,6 +13,7 @@ class CloudReservations(unittest.TestCase):
         self.db=cloud_database.Connection(libsql.connect(':memory:'))
         customer_auth.initialize(self.db)
         points.initialize(self.db)
+        reservation_batch.initialize(self.db)
         self.db.executescript('''
           CREATE TABLE sessions(id INTEGER PRIMARY KEY,capacity INTEGER,held INTEGER DEFAULT 0,location TEXT DEFAULT '门店',
             starts INTEGER,ends INTEGER DEFAULT 0,draft INTEGER DEFAULT 0,paused INTEGER DEFAULT 0);
@@ -74,6 +75,7 @@ class CloudReservations(unittest.TestCase):
         reservation_batch.execute(self.db,self.requests[:10],3000,lambda *_:False,(1,120))
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM points_ledger').fetchone()[0],100)
         points.validate_backup(self.db)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM reservation_awards').fetchone()[0],0)
 
     def test_welcome_failure_rolls_back_booking_and_credit(self):
         self.db.executescript("CREATE TRIGGER reject_credit BEFORE INSERT ON points_ledger BEGIN SELECT RAISE(ABORT,'credit rejected'); END;")
