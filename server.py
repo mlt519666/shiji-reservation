@@ -35,6 +35,7 @@ GATEWAY_KEY = secrets.token_urlsafe(32)
 DATA_LOCK = threading.RLock()
 RATE_LOCK = threading.Lock()
 RATE_BUCKETS = {}
+RATE_LAST_SWEEP = 0
 RATE_DEFAULTS = {'read': (30000, 10), 'reserve': (2000, 10), 'ticket': (300, 10), 'admin': (100, 10)}
 RATE_LIMITS = dict(RATE_DEFAULTS)
 BACKUP_DIR = Path(os.environ.get('BACKUP_DIR', 'backups'))
@@ -317,14 +318,17 @@ def reminder_loop(stop):
 
 
 def rate_retry(path, identity):
+    global RATE_LAST_SWEEP
     if not path.startswith('/api/'):
         return 0
     group = 'reserve' if path == '/api/reserve' else 'ticket' if path == '/api/ticket' else 'read' if path in ('/api/status', '/api/sessions') else 'admin'
     with RATE_LOCK:
         current = time.monotonic()
-        for key in list(RATE_BUCKETS):
-            if not RATE_BUCKETS[key] or current - RATE_BUCKETS[key][-1] > 3600:
-                del RATE_BUCKETS[key]
+        if current-RATE_LAST_SWEEP>=60 or ((group,identity) not in RATE_BUCKETS and len(RATE_BUCKETS)>=100000):
+            for key in list(RATE_BUCKETS):
+                if not RATE_BUCKETS[key] or current - RATE_BUCKETS[key][-1] > 3600:
+                    del RATE_BUCKETS[key]
+            RATE_LAST_SWEEP=current
         if (group,identity) not in RATE_BUCKETS and len(RATE_BUCKETS)>=100000:return 1
         bucket = RATE_BUCKETS.setdefault((group, identity), deque())
         maximum, window = RATE_LIMITS[group]

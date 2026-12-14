@@ -4,12 +4,24 @@ const http=require('node:http');
 const crypto=require('node:crypto');
 function createReservationIngress({port,key,agent,reply,invalidate}){
   const secret=crypto.createHmac('sha256',key).update('reservation-batch').digest('hex');
-  let queue=[],timer=null;
+  let queue=[],timer=null,active=false,closed=false;
   function flush(){
-    timer=null;if(!queue.length)return;
+    timer=null;if(active||closed||!queue.length)return;
+    active=true;
     const batch=queue.splice(0,500);
-    if(queue.length)timer=setTimeout(flush,20);
     const started=performance.now();
+    let finished=false;
+    function complete(results,uncertain=false){
+      if(finished)return;finished=true;
+      if(uncertain||results.some(([status,body])=>status===200&&!body.alreadyReserved))invalidate();
+      results.forEach(([status,body],index)=>{
+        const item=batch[index];if(item.response.destroyed)return;
+        reply(item.response,status,body,{'Server-Timing':`ingress;desc="${batch.length}";dur=${(performance.now()-item.enqueued).toFixed(1)}, backend;dur=${(performance.now()-started).toFixed(1)}`});
+      });
+      active=false;
+      if(queue.length&&!closed&&!timer)timer=setTimeout(flush,0);
+    }
+    const failed=()=>complete(batch.map(()=>[503,{error:'预约服务暂时不可用，请重试'}]),true);
     const payload=JSON.stringify({requests:batch.map(item=>({token:item.token,sid:item.sid,ip:item.ip}))});
     const upstream=http.request({hostname:'127.0.0.1',port,path:'/internal/reservations',method:'POST',agent,
       headers:{'X-Reservation-Batch-Key':secret,'X-Gateway-Key':key,'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}},response=>{
@@ -17,17 +29,13 @@ function createReservationIngress({port,key,agent,reply,invalidate}){
       response.on('end',()=>{
         let results;
         try{const data=JSON.parse(Buffer.concat(chunks));results=data.results;if(!Array.isArray(results)||results.length!==batch.length)throw Error();}
-        catch{results=batch.map(()=>[503,{error:'预约服务暂时不可用，请重试'}]);}
-        invalidate();
-        results.forEach(([status,body],index)=>{
-          const item=batch[index];if(item.response.destroyed)return;
-          reply(item.response,status,body,{'Server-Timing':`ingress;dur=${(performance.now()-item.enqueued).toFixed(1)}, backend;dur=${(performance.now()-started).toFixed(1)}`});
-        });
+        catch{return failed();}
+        complete(results);
       });
-      response.on('error',()=>batch.forEach(item=>{if(!item.response.destroyed)reply(item.response,503,{error:'预约服务连接中断，请重试'});}));
+      response.on('error',failed);
     });
     upstream.setTimeout(10000,()=>upstream.destroy(new Error('Batch timeout')));
-    upstream.on('error',()=>batch.forEach(item=>{if(!item.response.destroyed)reply(item.response,503,{error:'预约服务暂时不可用，请重试'});}));
+    upstream.on('error',failed);
     upstream.end(payload);
   }
   function accept(request,response,ip){
@@ -44,9 +52,9 @@ function createReservationIngress({port,key,agent,reply,invalidate}){
       if(!auth.startsWith('Bearer ')||auth.length<=7||auth.length>263)return reply(response,401,{error:'请先登录'});
       if(queue.length>=2048)return reply(response,503,{error:'预约请求较多，请稍后重试'});
       queue.push({token:auth.slice(7),sid,ip,response,enqueued:performance.now()});
-      if(!timer)timer=setTimeout(flush,20);
+      if(!active&&!timer)timer=setTimeout(flush,20);
     });
   }
-  return {accept,close(){if(timer)clearTimeout(timer);for(const item of queue)if(!item.response.destroyed)reply(item.response,503,{error:'服务正在重启，请重试'});queue=[];}};
+  return {accept,close(){closed=true;if(timer)clearTimeout(timer);for(const item of queue)if(!item.response.destroyed)reply(item.response,503,{error:'服务正在重启，请重试'});queue=[];}};
 }
 module.exports={createReservationIngress};
