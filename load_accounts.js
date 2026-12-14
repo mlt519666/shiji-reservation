@@ -15,7 +15,7 @@ const percentile = (items, fraction) => {
   return sorted.length ? Math.round(sorted[Math.ceil(sorted.length*fraction)-1]*100)/100 : null;
 };
 const samples = {polls:[],reservations:[],duplicates:[],replenishment:[]};
-const h2 = fixture.http2 ? Array.from({length:4},()=>http2.connect(endpoint.origin)) : [];
+const h2 = fixture.http2 ? Array.from({length:fixture.accounts.length===1000?8:4},()=>http2.connect(endpoint.origin)) : [];
 for (const session of h2) session.on('error',()=>{});
 let streamIndex=0;
 function request(path, body, token, timeout=35000) {
@@ -71,7 +71,7 @@ function request(path, body, token, timeout=35000) {
 }
 async function main() {
   const count=fixture.accounts.length;
-  if (count!==500) throw Error('This acceptance run requires 500 distinct accounts');
+  if (![500,1000].includes(count)) throw Error('This acceptance run requires 500 or 1000 distinct accounts');
   if (new Set(fixture.accounts.map(account=>account.user)).size!==count) throw Error('Accounts must be distinct');
   const build=await request('client-config');
   if(build.status!==200 || (fixture.expectedBuild && build.data.build!==fixture.expectedBuild)) throw Error('Expected deployment is not live');
@@ -84,13 +84,13 @@ async function main() {
   const clock=await request('status?session='+publicSessions.data[0]?.id);
   if(clock.status!==200)throw Error('Could not calibrate release clock');
   const initialOffset=clock.data.serverTime-(clockSent+clock.received)/2;
-  const start=clock.data.serverTime+8000;
+  const start=clock.data.serverTime+15000;
   const localStart=start-initialOffset;
   const pollMs=fixture.pollMs||300;
   const configured=await request('session',{...session,session:session.id,starts:start,
-    ends:0,capacity:100,held:0,paused:false,draft:false,reason:'500 account acceptance'},fixture.staffToken);
+    ends:0,capacity:100,held:0,paused:false,draft:false,reason:'Isolated account acceptance'},fixture.staffToken);
   if (configured.status!==200) throw Error('Could not configure isolated release');
-  console.error('Configured scheduled release; starting 500 observers.');
+  console.error('Configured scheduled release; starting observers.');
   let polling=true;
   const firstAvailable=Array(count).fill(null);
   const offsets=Array(count).fill(0);
@@ -192,7 +192,7 @@ async function main() {
     build:build.data.build,
     reservationTimeoutMs:fixture.reservationTimeoutMs||12000,
     ...(fixture.sse?{readySubscribers,subscribersSawFull}:{}),
-    method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; ${fixture.sse?'500 independent SSE subscriptions and 100ms client rendering':`public status polling every ${pollMs} ms`}; no reservation retry`,
+    method:`${count} pre-created authenticated accounts; ${h2.length?`HTTP/2 over ${h2.length} connections`:'HTTP/1.1'}; one simultaneous reservation gate; ${fixture.sse?`${count} independent SSE subscriptions and 100ms client rendering`:`public status polling every ${pollMs} ms`}; no reservation retry`,
     loadGenerator:{eventLoopMaxMs:Math.round(eventLoop.max/1e6),eventLoopP99Ms:Math.round(eventLoop.percentile(99)/1e6)},
     reservations:{statuses:statusCounts,success:winners.length,uniqueCodes:new Set(winners.map(item=>item.data.code)).size,
       p50Ms:percentile(reservations.map(item=>item.ms),.5),p95Ms:percentile(reservations.map(item=>item.ms),.95),
@@ -215,11 +215,11 @@ async function main() {
   const finalBuild=await request('client-config');
   report.sameDeployment=finalBuild.status===200&&finalBuild.data.build===build.data.build;
   report.acceptance={
-    repliesPassed:statusCounts[200]===100&&statusCounts[409]===400&&report.reservations.maxMs<report.reservationTimeoutMs,
+    repliesPassed:statusCounts[200]===100&&statusCounts[409]===count-100&&report.reservations.maxMs<report.reservationTimeoutMs,
     stockPassed:winners.length===100&&report.reservations.uniqueCodes===100&&full.status===200&&full.data.remaining===0,
     replayPassed:duplicates.length===10&&duplicates.every(Boolean),
-    automaticStatePassed:report.scheduledTransition.withinOneSecond===500&&report.replenishment.validBaseline&&report.replenishment.withinOneSecondOfUpdateResponse===500,
-    measurementValid:report.sameDeployment&&report.loadGenerator.eventLoopMaxMs<2000&&(!fixture.sse||(readySubscribers===500&&subscribersSawFull)),
+    automaticStatePassed:report.scheduledTransition.withinOneSecond===count&&report.replenishment.validBaseline&&report.replenishment.withinOneSecondOfUpdateResponse===count,
+    measurementValid:report.sameDeployment&&report.loadGenerator.eventLoopMaxMs<2000&&(!fixture.sse||(readySubscribers===count&&subscribersSawFull)),
   };
   report.acceptance.passed=Object.values(report.acceptance).every(Boolean)&&report.isolatedSessionHidden;
   fs.writeFileSync(process.argv[3],JSON.stringify({report,samples},null,2));
