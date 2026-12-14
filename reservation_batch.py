@@ -25,6 +25,7 @@ def execute(db, requests, current, limited):
     rows=db.execute(f'''WITH requests(ordinal,token_hash,sid) AS (VALUES {values})
       SELECT r.token_hash,r.sid,c.user,c.expires,p.phone,s.id AS found_session,
         s.draft,s.paused,s.starts,s.ends,b.id,b.code,b.status,b.created,
+        s.capacity-s.held-(SELECT COUNT(*) FROM bookings WHERE session=s.id) AS remaining,
         EXISTS(SELECT 1 FROM blocked WHERE user=c.user) AS blocked_user,
         EXISTS(SELECT 1 FROM identity_blocks WHERE kind='openid'
           AND c.user LIKE 'wx:%' AND value=substr(c.user,4)) AS blocked_openid,
@@ -49,6 +50,8 @@ def execute(db, requests, current, limited):
             outcomes.append((404,{'error':'场次不存在'}));continue
         if row['draft'] or row['paused'] or current<row['starts'] or (row['ends'] and current>=row['ends']):
             outcomes.append((409,{'error':'本场次尚未开放、暂停或已结束'}));continue
+        if row['remaining']<=0:
+            outcomes.append((409,{'error':'名额已约满'}));continue
         bid=secrets.token_urlsafe(16);code=secrets.token_hex(12).upper()
         pending.append((len(outcomes),bid,user,sid))
         outcomes.append(None)
