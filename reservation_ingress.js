@@ -4,11 +4,12 @@ const http=require('node:http');
 const crypto=require('node:crypto');
 function createReservationIngress({port,key,agent,reply,invalidate}){
   const secret=crypto.createHmac('sha256',key).update('reservation-batch').digest('hex');
+  const batchLimit=120;
   let queue=[],timer=null,active=false,closed=false;
   function flush(){
     timer=null;if(active||closed||!queue.length)return;
     active=true;
-    const batch=queue.splice(0,64);
+    const batch=queue.splice(0,batchLimit);
     const started=performance.now();
     let finished=false;
     function complete(results,uncertain=false){

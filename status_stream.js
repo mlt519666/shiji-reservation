@@ -2,9 +2,16 @@
 function createStatusStreams(read) {
   const scenes=new Map();
   let clients=0;
-  function send(response,data) {
+  function send(response,frame) {
     if(response.destroyed||response.writableLength>65536){response.destroy();return;}
-    response.write('data: '+JSON.stringify({...data,serverTime:Date.now()})+'\n\n');
+    response.write(frame);
+  }
+  function frame(data) {
+    return 'data: '+JSON.stringify({...data,serverTime:Date.now()})+'\n\n';
+  }
+  function broadcast(scene,data) {
+    const message=frame(data);
+    for(const response of scene.clients)send(response,message);
   }
   async function refresh(scene) {
     if(scene.pending||!scene.clients.size)return;
@@ -18,12 +25,12 @@ function createStatusStreams(read) {
       scene.value=data;
       if(scene.signature!==signature){
         scene.signature=signature;
-        for(const response of scene.clients)send(response,data);
+        broadcast(scene,data);
       }
       clearTimeout(scene.release);
       if(data.starts>Date.now()&&!data.paused&&data.remaining>0){
         scene.release=setTimeout(()=>{
-          if(scene.value&&!scene.value.paused)for(const response of scene.clients)send(response,scene.value);
+          if(scene.value&&!scene.value.paused)broadcast(scene,scene.value);
         },Math.min(2147483647,data.starts-Date.now()));
         scene.release.unref();
       }
@@ -41,7 +48,7 @@ function createStatusStreams(read) {
     let scene=scenes.get(id);
     if(!scene){scene={id,clients:new Set(),pending:false};scenes.set(id,scene);}
     scene.clients.add(response);clients++;
-    if(scene.value)send(response,scene.value);
+    if(scene.value)send(response,frame(scene.value));
     response.on('close',()=>{
       if(!scene.clients.delete(response))return;
       clients--;
