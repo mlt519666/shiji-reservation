@@ -12,7 +12,7 @@ const statusPort = Number(process.env.STATUS_PORT);
 const edgeBinary=process.env.EDGE_BINARY;
 let edge;
 const statusAgent = new http.Agent({keepAlive: false, maxSockets: 2});
-const agent = new http.Agent({keepAlive: false, maxSockets: 128});
+const agent = new http.Agent({keepAlive: true, maxSockets: 32, maxFreeSockets:32, timeout:10000});
 const cache = new Map();
 const pending = new Map();
 const readers = new Map();
@@ -161,7 +161,8 @@ const server = http.createServer(async (request, response) => {
     }
   }
   // Stream existing endpoints and files without buffering whole exports in memory.
-  headers.connection = 'close';
+  headers.connection = 'keep-alive';
+  let socketAssigned=performance.now();
   const upstream = http.request({hostname: '127.0.0.1', port: backendPort,
     path: request.url, method: request.method, headers, agent}, source => {
     updatePolicy(source.headers);
@@ -171,7 +172,7 @@ const server = http.createServer(async (request, response) => {
       streams.refreshAll();
     }
     const outputHeaders = {...source.headers};
-    outputHeaders['server-timing']=(outputHeaders['server-timing']?outputHeaders['server-timing']+', ':'')+'upstream;dur='+(performance.now()-started).toFixed(1);
+    outputHeaders['server-timing']=(outputHeaders['server-timing']?outputHeaders['server-timing']+', ':'')+'upstream;dur='+(performance.now()-started).toFixed(1)+', pool;dur='+(socketAssigned-started).toFixed(1);
     if(process.env.EDGE_KIND==='go'){
       outputHeaders['X-Edge-Read-Limit']=readLimit;
       outputHeaders['X-Edge-Read-Window']=readWindow;
@@ -196,6 +197,7 @@ const server = http.createServer(async (request, response) => {
     source.on('error', () => response.destroy());
   });
   upstream.setTimeout(30000, () => upstream.destroy(new Error('Backend timeout')));
+  upstream.on('socket',()=>{socketAssigned=performance.now();});
   upstream.on('error', () => {
     if (!response.headersSent) json(response, 503, {error: '服务暂时不可用，请重试'});
     else response.destroy();
@@ -217,4 +219,4 @@ setInterval(() => {
   for (const [key, value] of cache) if (value.expires < now) cache.delete(key);
 }, 30000).unref();
 process.stdin.resume();
-process.stdin.on('end', () => {streams.close();if(edge)edge.close();server.close(); server.closeAllConnections();});
+process.stdin.on('end', () => {streams.close();agent.destroy();statusAgent.destroy();if(edge)edge.close();server.close(); server.closeAllConnections();});

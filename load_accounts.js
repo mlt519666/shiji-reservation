@@ -144,7 +144,7 @@ async function main() {
   const readySubscribers=states.filter(Boolean).length;
   const gate=Date.now();
   const reservations=await Promise.all(fixture.accounts.map(async(account,index)=>{
-    const result=await request('reserve',{session:session.id},account.token);
+    const result=await request('reserve',{session:session.id},account.token,fixture.reservationTimeoutMs||12000);
     samples.reservations.push({account:index,status:result.status,ms:result.ms,timing:result.timing,error:result.data?.error||result.error});
     return {index,...result};
   }));
@@ -190,6 +190,7 @@ async function main() {
   const report={
     when:new Date().toISOString(),base:fixture.base,session:session.id,accounts:count,
     build:build.data.build,
+    reservationTimeoutMs:fixture.reservationTimeoutMs||12000,
     ...(fixture.sse?{readySubscribers,subscribersSawFull}:{}),
     method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; ${fixture.sse?'500 independent SSE subscriptions and 100ms client rendering':`public status polling every ${pollMs} ms`}; no reservation retry`,
     loadGenerator:{eventLoopMaxMs:Math.round(eventLoop.max/1e6),eventLoopP99Ms:Math.round(eventLoop.percentile(99)/1e6)},

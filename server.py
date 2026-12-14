@@ -442,6 +442,7 @@ class AppServer:
 
 
 class Handler(SimpleHTTPRequestHandler):
+    protocol_version='HTTP/1.1'
     # Avoid lazy Windows registry access in mimetypes on restricted desktops.
     ASSET_TYPES={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
       '.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8',

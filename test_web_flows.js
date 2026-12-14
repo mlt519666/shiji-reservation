@@ -23,10 +23,12 @@ async function testReservation() {
   let request;
   let clock=Date.now();
   const timers=new Map();
+  const streams=[];
+  class Feed {constructor(url){this.url=url;streams.push(this);}close(){this.closed=true;}}
   class Clock extends Date { static now(){return clock;} }
   const context = vm.createContext({
     document:{getElementById:get,createElement:node,addEventListener() {}},
-    window:{addEventListener() {}}, setInterval(fn,ms){timers.set(ms,fn);}, Date:Clock, URLSearchParams, AbortSignal,
+    window:{addEventListener() {}}, setInterval(fn,ms){timers.set(ms,fn);}, Date:Clock, EventSource:Feed, URLSearchParams, AbortSignal,
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,String(value))},
     webAccount:null,customerKey:key=>key,
     customerFetch:async (url,options) => {
@@ -48,6 +50,14 @@ async function testReservation() {
   assert.equal(get('title').textContent,'海豹场');
   assert.equal(get('eventSessionPicker').hidden,true);
   assert.equal(get('remaining').textContent,1);
+  const activeFeed=streams.at(-1);
+  activeFeed.onmessage({data:JSON.stringify({...sessions[2],remaining:0,serverTime:clock})});
+  assert.equal(get('reserve').disabled,true,'SSE sold-out update disables booking');
+  streams[0].onmessage({data:JSON.stringify({...sessions[0],remaining:999,serverTime:clock})});
+  assert.equal(get('remaining').textContent,0,'Old scene stream cannot replace the selected scene');
+  activeFeed.onerror();get('activityDialog').open=true;timers.get(500)();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('reserve').disabled,false,'Disconnected SSE automatically falls back to polling');
   vm.runInContext('state.starts=Date.now()+1000;render()',context);
   assert.equal(get('reserve').disabled,true);
   clock+=1000;
