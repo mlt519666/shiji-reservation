@@ -10,7 +10,9 @@ if (!webAccount?.token || webAccount.expires <= Date.now()) {
   location.replace('/');
 }
 async function customerFetch(url,options={}) {
-  const headers={...options.headers,Authorization:'Bearer '+webAccount.token};
+  const headers={...options.headers};
+  const publicStatus=/^\/api\/(?:status|sessions)(?:\?|$)/.test(url);
+  if (!publicStatus) headers.Authorization='Bearer '+webAccount.token;
   const response=await fetch(url,{...options,headers});
   if (response.status===401) {
     sessionStorage.removeItem('shiji-account');

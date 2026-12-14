@@ -21,9 +21,12 @@ async function testReservation() {
     {id:3,title:'海豹场',location:'南门店',starts:0,remaining:1},
   ];
   let request;
+  let clock=Date.now();
+  const timers=new Map();
+  class Clock extends Date { static now(){return clock;} }
   const context = vm.createContext({
     document:{getElementById:get,createElement:node,addEventListener() {}},
-    window:{addEventListener() {}}, setInterval() {}, URLSearchParams, AbortSignal,
+    window:{addEventListener() {}}, setInterval(fn,ms){timers.set(ms,fn);}, Date:Clock, URLSearchParams, AbortSignal,
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,String(value))},
     webAccount:null,customerKey:key=>key,
     customerFetch:async (url,options) => {
@@ -45,6 +48,16 @@ async function testReservation() {
   assert.equal(get('title').textContent,'海豹场');
   assert.equal(get('eventSessionPicker').hidden,true);
   assert.equal(get('remaining').textContent,1);
+  vm.runInContext('state.starts=Date.now()+1000;render()',context);
+  assert.equal(get('reserve').disabled,true);
+  clock+=1000;
+  timers.get(100)();
+  assert.equal(get('reserve').disabled,false,'Scheduled release enables without another HTTP response or user action');
+  vm.runInContext('state.remaining=0;render()',context);
+  assert.equal(get('reserve').disabled,true);
+  sessions[2].remaining=2;
+  await vm.runInContext('sync()',context);
+  assert.equal(get('reserve').disabled,false,'Stock replenishment enables on next automatic status response');
   get('user').value = '预约流程';
   await get('reserve').onclick();
   assert.equal(request.session,3);
@@ -55,6 +68,18 @@ async function testReservation() {
 function harness(file,extra={}){const nodes=new Map();function node(){return {value:'',textContent:'',disabled:false,open:false,children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=[...items]},addEventListener(){},setAttribute(){},showModal(){this.open=true},close(){this.open=false},removeAttribute(){},getBoundingClientRect(){return {}},style:{}};}const $=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};let timers=0;const context=vm.createContext({$,document:{getElementById:$,createElement:node,createTextNode:t=>t},window:{addEventListener(){}},navigator:{},fetch:async()=>({ok:true,json:async()=>({authMode:'demo'})}),setTimeout:()=>++timers,clearTimeout(){},setInterval:()=>++timers,clearInterval(){},AbortSignal,URLSearchParams,Date,Error,console,localStorage:{getItem:()=>null},memberDialog:{open:false},loadMember:async()=>{},sessionStorage:{getItem:()=>null},...extra});vm.runInContext(fs.readFileSync(file,'utf8'),context);return {context,$,timers:()=>timers};}
 (async()=>{
  await testReservation();
+ const calls=[];
+ const customer=harness('public/shop-entry.js',{
+   sessionStorage:{getItem:()=>JSON.stringify({token:'customer-session',expires:Date.now()+60000})},
+   fetch:async(url,options)=>{calls.push({url,...options});return {status:200};},
+ });
+ for(const path of ['/api/status?session=1','/api/sessions','/api/my-bookings','/api/reserve']) {
+   await customer.context.customerFetch(path);
+ }
+ assert.equal(calls[0].headers.Authorization,undefined);
+ assert.equal(calls[1].headers.Authorization,undefined);
+ assert.equal(calls[2].headers.Authorization,'Bearer customer-session');
+ assert.equal(calls[3].headers.Authorization,'Bearer customer-session');
  const redirects=[],entries=new Map();
  const login=harness('public/entry.js',{
    location:{search:'',replace:path=>redirects.push(path)},

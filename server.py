@@ -2,6 +2,7 @@ import json, sqlite3, secrets, time, os, csv, io
 import subprocess
 import queue
 import cloud_database
+import reservation_batch
 import points
 import mall
 import shop_demo
@@ -47,6 +48,8 @@ EXPORT_WORKERS = ThreadPoolExecutor(max_workers=1)
 STATUS_CACHE = {}
 SHARED_DB = None
 SHARED_PATH = None
+RESERVATION_BATCH = None
+RESERVATION_BATCH_LOCK = threading.Lock()
 
 @contextmanager
 def connect():
@@ -513,6 +516,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def user_limited(self,db,user):
         maximum,window=admin_controls.user_limit(db)
+        return self.user_limited_policy(user,maximum,window)
+
+    @staticmethod
+    def user_limited_policy(user,maximum,window):
         with RATE_LOCK:
             current=time.monotonic();key=('reserve-user',hashlib.sha256(user.encode()).hexdigest())
             if key not in RATE_BUCKETS and len(RATE_BUCKETS)>=100000:return True
@@ -766,6 +773,20 @@ class Handler(SimpleHTTPRequestHandler):
             if length>maximum: return self.reply({'error':'请求过大'},413)
             data = json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError()
+            if self.path=='/api/reserve' and os.environ.get('TURSO_DATABASE_URL'):
+                sid=int(data.get('session',1))
+                # Welcome-point credit still uses the existing combined booking
+                # and points transaction; never split those two writes.
+                if not (WELCOME_POINTS>0 and sid==WELCOME_SESSION):
+                    if customer_auth.required() and not wechat.configured():return self.reply({'error':'正式微信账号尚未配置'},503)
+                    header=self.headers.get('Authorization','')
+                    if not header.startswith('Bearer '):return self.reply({'error':'请先登录'},401)
+                    global RESERVATION_BATCH
+                    with RESERVATION_BATCH_LOCK:
+                        if RESERVATION_BATCH is None:
+                            RESERVATION_BATCH=reservation_batch.ReservationBatch(connect,self.user_limited_policy,STATUS_CACHE.clear)
+                    status,result=RESERVATION_BATCH.submit(header[7:],sid)
+                    return self.reply(result,status)
             if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw','/api/demo-shop/checkout','/api/demo-shop/draw-batch'):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'门店商品暂未开放'},404)
@@ -880,7 +901,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.reply({'ok':True,'safety':safety})
             with connect() as db:
                 db.execute('BEGIN IMMEDIATE')
-                actor = self.actor(db)
+                # Reservations authenticate the customer below. Looking up a staff
+                # session here adds remote reads for every competing customer.
+                actor = None if self.path=='/api/reserve' else self.actor(db)
                 sid = int(data.get('session',1))
                 if self.path in ('/api/mall/redeem','/api/mall/cancel'):
                     customer_auth.booking_owner(db,data.get('code',''),self.headers.get('Authorization',''),now(),self.strict_customer_accounts)
