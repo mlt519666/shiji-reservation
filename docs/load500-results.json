@@ -746,5 +746,134 @@
       "measurementValid": true,
       "passed": true
     }
+  },
+  "latency-refresh": {
+    "when": "2026-12-14T09:03:48.125Z",
+    "base": "https://shiji-reservation.onrender.com",
+    "session": 1797222717,
+    "accounts": 500,
+    "build": "4c80323a0c38a951f3f9e28930b3513fe8d99a86",
+    "reservationTimeoutMs": 12000,
+    "readySubscribers": 500,
+    "subscribersSawFull": true,
+    "method": "500 pre-created authenticated accounts; HTTP/2 over four connections; one simultaneous reservation gate; 500 independent SSE subscriptions and 100ms client rendering; no reservation retry",
+    "loadGenerator": {
+      "eventLoopMaxMs": 58,
+      "eventLoopP99Ms": 35
+    },
+    "reservations": {
+      "statuses": {
+        "200": 40,
+        "409": 246,
+        "503": 214
+      },
+      "success": 40,
+      "uniqueCodes": 40,
+      "p50Ms": 5986.25,
+      "p95Ms": 6933.53,
+      "p99Ms": 7063.8,
+      "maxMs": 7069,
+      "durationMs": 7094
+    },
+    "scheduledTransition": {
+      "observed": 500,
+      "withinOneSecond": 500,
+      "p99Ms": 5.5
+    },
+    "polls": {
+      "requests": 3000,
+      "errors": 0,
+      "p99Ms": 3789.5
+    },
+    "stock": {
+      "status": 200,
+      "remaining": 0
+    },
+    "duplicateReplay": {
+      "checked": 10,
+      "passed": 10
+    },
+    "replenishment": {
+      "validBaseline": true,
+      "status": 200,
+      "updateRequestMs": 650,
+      "observed": 500,
+      "withinOneSecondOfUpdateResponse": 282,
+      "p99FromResponseMs": 1550
+    },
+    "isolatedSessionHidden": true,
+    "sameDeployment": true,
+    "acceptance": {
+      "repliesPassed": false,
+      "stockPassed": false,
+      "replayPassed": true,
+      "automaticStatePassed": false,
+      "measurementValid": true,
+      "passed": false
+    }
+  },
+  "latency-bounded": {
+    "when": "2026-12-14T09:19:13.209Z",
+    "base": "https://shiji-reservation.onrender.com",
+    "session": 1797222718,
+    "accounts": 500,
+    "build": "45914764b7035b253d00c92a6479bac891ad5f39",
+    "reservationTimeoutMs": 12000,
+    "readySubscribers": 500,
+    "subscribersSawFull": true,
+    "method": "500 pre-created authenticated accounts; HTTP/2 over four connections; one simultaneous reservation gate; 500 independent SSE subscriptions and 100ms client rendering; no reservation retry",
+    "loadGenerator": {
+      "eventLoopMaxMs": 68,
+      "eventLoopP99Ms": 35
+    },
+    "reservations": {
+      "statuses": {
+        "200": 100,
+        "409": 400
+      },
+      "success": 100,
+      "uniqueCodes": 100,
+      "p50Ms": 4069.67,
+      "p95Ms": 5140.08,
+      "p99Ms": 5293.93,
+      "maxMs": 5308,
+      "durationMs": 5315
+    },
+    "scheduledTransition": {
+      "observed": 500,
+      "withinOneSecond": 500,
+      "p99Ms": 45
+    },
+    "polls": {
+      "requests": 3500,
+      "errors": 0,
+      "p99Ms": 534
+    },
+    "stock": {
+      "status": 200,
+      "remaining": 0
+    },
+    "duplicateReplay": {
+      "checked": 10,
+      "passed": 10
+    },
+    "replenishment": {
+      "validBaseline": true,
+      "status": 200,
+      "updateRequestMs": 601,
+      "observed": 500,
+      "withinOneSecondOfUpdateResponse": 500,
+      "p99FromResponseMs": 103
+    },
+    "isolatedSessionHidden": true,
+    "sameDeployment": true,
+    "acceptance": {
+      "repliesPassed": true,
+      "stockPassed": true,
+      "replayPassed": true,
+      "automaticStatePassed": true,
+      "measurementValid": true,
+      "passed": true
+    }
   }
 }

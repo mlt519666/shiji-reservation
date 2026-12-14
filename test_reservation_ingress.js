@@ -39,6 +39,6 @@ const {createReservationIngress}=require('./reservation_ingress');
     assert.equal(outcomes.length,500);
     assert.equal(batches,17,'Arrivals during a slow transaction coalesce into one following batch');
     assert.equal(maxActive,1,'No parallel batches queue behind the same database lock');
-    console.log('PASS: 500 ingress requests coalesce into one authenticated internal batch, individual outcomes preserved, malformed/authless requests isolated');
+    console.log('PASS: 500 ingress requests use bounded serial batches, individual outcomes preserved, malformed/authless requests isolated');
   }finally{ingress.close();agent.destroy();await new Promise(resolve=>backend.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
