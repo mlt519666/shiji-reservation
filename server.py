@@ -356,8 +356,8 @@ class WorkerServer(ThreadingHTTPServer):
     def __init__(self, *args, max_workers=None, **kwargs):
         # Cloud reservation handlers mostly wait for the shared SQL batch. Match
         # ingress concurrency so batches are not starved behind 32 waiting slots.
-        default_workers='128' if os.environ.get('TURSO_DATABASE_URL') else '32'
-        self.workers = ThreadPoolExecutor(max_workers=max_workers or int(os.environ.get('APP_WORKERS', default_workers)))
+        configured_workers=os.environ.get('APP_CLOUD_WORKERS','128') if os.environ.get('TURSO_DATABASE_URL') else os.environ.get('APP_WORKERS','32')
+        self.workers = ThreadPoolExecutor(max_workers=max_workers or int(configured_workers))
         super().__init__(*args, **kwargs)
 
     def process_request(self, request, address):

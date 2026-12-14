@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const https = require('node:https');
 const http = require('node:http');
 const http2 = require('node:http2');
-const {performance} = require('node:perf_hooks');
+const {performance,monitorEventLoopDelay} = require('node:perf_hooks');
+const eventLoop=monitorEventLoopDelay({resolution:20});eventLoop.enable();
 const fixture = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
 const endpoint = new URL(fixture.base);
 const transport = endpoint.protocol === 'https:' ? https : http;
@@ -78,7 +79,14 @@ async function main() {
   if (warm.status!==200) throw Error('Origin did not warm successfully');
   const session=warm.data.find(item=>item.id===fixture.session);
   if (!session) throw Error('Load-test session missing');
-  const start=Date.now()+8000;
+  const clockSent=Date.now();
+  const publicSessions=await request('sessions');
+  const clock=await request('status?session='+publicSessions.data[0]?.id);
+  if(clock.status!==200)throw Error('Could not calibrate release clock');
+  const initialOffset=clock.data.serverTime-(clockSent+clock.received)/2;
+  const start=clock.data.serverTime+8000;
+  const localStart=start-initialOffset;
+  const pollMs=fixture.pollMs||300;
   const configured=await request('session',{...session,session:session.id,starts:start,
     ends:0,capacity:100,held:0,paused:false,draft:false,reason:'500 account acceptance'},fixture.staffToken);
   if (configured.status!==200) throw Error('Could not configure isolated release');
@@ -95,13 +103,13 @@ async function main() {
         offsets[index]=result.data.serverTime-(sent+result.received)/2;
         // Both clients render every 100 ms against the calibrated server clock.
         if (!result.data.paused && result.data.remaining>0 && Date.now()+offsets[index]>=result.data.starts) {
-          firstAvailable[index] ??= Date.now()-start;
+          firstAvailable[index] ??= Date.now()+offsets[index]-result.data.starts;
         }
       }
-      await sleep(Math.max(0,300-(Date.now()-sent)));
+      await sleep(Math.max(0,pollMs-(Date.now()-sent)));
     }
   });
-  await sleep(Math.max(0,start-Date.now()+1000));
+  await sleep(Math.max(0,localStart-Date.now()+1000));
   const gate=Date.now();
   const reservations=await Promise.all(fixture.accounts.map(async(account,index)=>{
     const result=await request('reserve',{session:session.id},account.token);
@@ -127,7 +135,7 @@ async function main() {
       const result=await request('status?session='+session.id);
       if (result.status===200&&result.data.remaining>0) replenish[index]??=Date.now();
       samples.replenishment.push({account:index,status:result.status,ms:result.ms});
-      await sleep(300);
+      await sleep(pollMs);
     }
   });
   await sleep(1200);
@@ -143,7 +151,8 @@ async function main() {
   const report={
     when:new Date().toISOString(),base:fixture.base,session:session.id,accounts:count,
     build:build.data.build,
-    method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; public status polling every 300 ms; no reservation retry`,
+    method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; public status polling every ${pollMs} ms; no reservation retry`,
+    loadGenerator:{eventLoopMaxMs:Math.round(eventLoop.max/1e6),eventLoopP99Ms:Math.round(eventLoop.percentile(99)/1e6)},
     reservations:{statuses:statusCounts,success:winners.length,uniqueCodes:new Set(winners.map(item=>item.data.code)).size,
       p50Ms:percentile(reservations.map(item=>item.ms),.5),p95Ms:percentile(reservations.map(item=>item.ms),.95),
       p99Ms:percentile(reservations.map(item=>item.ms),.99),durationMs:reservationDuration},
