@@ -31,10 +31,32 @@
     "original": 2,
     "unchanged": 2
   },
-  "finalLoadBookings": {
-    "rows": 100,
-    "distinctUsers": 100,
-    "distinctCodes": 100
-  },
-  "visibleLoadSessions": 0
+  "passingRounds": [
+    {
+      "run": "sse-ingress-1",
+      "rows": 100,
+      "distinctUsers": 100,
+      "distinctCodes": 100
+    },
+    {
+      "run": "sse-ingress-2",
+      "rows": 100,
+      "distinctUsers": 100,
+      "distinctCodes": 100
+    },
+    {
+      "run": "sse-ingress-3",
+      "rows": 100,
+      "distinctUsers": 100,
+      "distinctCodes": 100
+    },
+    {
+      "run": "sse-final",
+      "rows": 100,
+      "distinctUsers": 100,
+      "distinctCodes": 100
+    }
+  ],
+  "visibleLoadSessions": 0,
+  "transactionBufferRows": 0
 }

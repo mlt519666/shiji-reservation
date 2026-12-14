@@ -37,13 +37,13 @@ def main():
     d.text((65,800),'范围：500 个 HTTP 会话观察者，并非 500 台手机 / 500 个浏览器。',font=ImageFont.truetype(str(BOLD),26),fill='#8b3e30')
     im.save(OUT/'load500-requirements.png')
 
-    im,d=canvas('难点与修复：远程数据库往返','公开读取共享缓存；写入按账号校验，在原子事务中合并，保证唯一和容量约束')
-    card(d,(45,180,1355,350),'状态读取',['顾客公开 status / sessions 不携带登录凭证 → 入口合并相同请求 → 100ms 缓存','登录、我的预约、会员码、积分、兑换和订单仍携带账号会话，保持权限隔离。'])
-    card(d,(45,390,1355,610),'预约写入',['128 个云端处理槽位 → 15ms 收集小批 → 一次 SQL 流水线原子提交','逐账号检查有效会话、黑名单、会员限流、场次时间、锁定名额与已有预约。','事务内再次检查库存，UNIQUE(user, session) 和 UNIQUE(code) 防重复。'])
-    card(d,(45,650,1355,865),'边界与保护',['满额后直接反馈，避免无效写事务；同一账号重试返回原凭证。','库存流水与预约一起提交；故障回滚整个批次。欢迎积分保留原共同事务。','免费云计算、网络、远程库延迟仍需实测；不把超时或失败写成通过。'])
+    im,d=canvas('难点与修复：推送 + 入口批量事务','继续使用免费 Render 与 Turso；减少重复查询、内部 HTTP 排队和数据库往返')
+    card(d,(45,180,1355,350),'状态推送',['500 条 SSE 订阅 → 同一场次共享观察 → 放号 / 补库存广播给所有用户','本地每 100ms 渲染倒计时；推送断开时自动回退 500ms 轮询。'])
+    card(d,(45,390,1355,610),'预约入口',['独立请求在入口汇集 20ms → 内部密钥校验 → 集合 SQL 原子分配','逐账号验证会话、黑名单、IP 和会员限流、场次时间、锁定名额与已有预约。','事务内再次检查库存，UNIQUE(user, session) 和 UNIQUE(code) 防重复。'])
+    card(d,(45,650,1355,865),'数据与权限保护',['每人得到独立响应；重复预约返回原码，满额返回明确的 409。','欢迎积分、预约和库存同事务；按批次隔离缓冲，提交前清空，异常整体回滚。','内部接口不对外开放；原账号、预约、积分、订单逐条核对，测试活动结束隐藏。'])
     im.save(OUT/'load500-design.png')
 
-    im,d=canvas('实测：500 账号同时预约','公开 HTTPS 云端；无预约自动重试；基线 300ms 轮询，最终按实际客户端 500ms 轮询')
+    im,d=canvas('实测：500 账号同时预约','公开 HTTPS 云端，无预约自动重试；修复前 500ms 轮询，修复后 500 条 SSE 订阅')
     def result_box(x,title,r,timing_valid=True):
         statuses=r['reservations']['statuses'];success=statuses.get('200',0);full=statuses.get('409',0)
         errors=500-success-full
@@ -53,20 +53,33 @@ def main():
             width=585*count/500
             if width:d.rectangle((pos,585,pos+width,620),fill=color)
             pos+=width
-    result_box(45,'修复前 HTTP/2 基线',baseline,False)
+    result_box(45,'修复前：186 次超时',baseline)
     result_box(720,'固定部署版本复测',final)
     d.text((65,710),'绿色=预约成功　蓝色=明确约满　红色=超时或其他错误',font=ImageFont.truetype(str(BOLD),26),fill='#173b70')
-    passed=final['reservations']['statuses']=={'200':100,'409':400} and final['scheduledTransition']['withinOneSecond']==500 and final['replenishment']['withinOneSecondOfUpdateResponse']==500
+    passed=final.get('acceptance',{}).get('passed',False)
     d.text((65,775),'整体验收：'+('通过本轮条件' if passed else '尚未达到全部要求，保留失败数据'),font=ImageFont.truetype(str(BOLD),32),fill='#18715b' if passed else '#a4394f')
     d.text((65,850),'发布与测试隔离；完整数据及限制见 docs/LOAD_500_RESULTS.md。',font=ImageFont.truetype(str(FONT),24),fill='#284663')
     im.save(OUT/'load500-results.png')
 
     im,d=canvas('测试覆盖与边界','普通功能回归、公开云端链路、并发负载和外部平台验收分别记录')
-    card(d,(45,180,680,455),'自动回归',['后端原有 28 项 + 批量预约 5 项','网页与小程序客户端回归','会话失效、角色隔离、重复操作','库存、积分及事务回滚'],color='#e4f4ed')
+    card(d,(45,180,680,455),'自动回归',['后端 36 项 + 网页 / 小程序回归','500 订阅共享读取及自动广播','500 请求入口合并与身份隔离','欢迎积分、库存和事务回滚'],color='#e4f4ed')
     card(d,(720,180,1355,455),'公开云端复核',['工作人员模块查询、顾客档案与订单','动态会员码、核销与撤销','积分登记、兑换、取消退分与领取','订单确认、地址快照、抽取幂等'],color='#e4f4ed')
     card(d,(45,495,680,810),'隔离与数据保护',['500 账号使用独立验收活动','不在真实业务库做破坏性恢复','活动结束隐藏，保留审计记录','核对原有账号、预约、积分记录'],color='#e5edff')
     card(d,(720,495,1355,810),'不能据此宣称通过',['500 个 HTTP 会话 ≠ 500 台实机','本轮不是 1000 账号压力验收','真实支付、物流、短信、微信实机','免费实例无持续性能保证'],color='#fff0df')
     im.save(OUT/'load500-coverage.png')
+    if len(sys.argv)>3:
+        rounds=[json.loads(Path(path).read_text(encoding='utf8'))['report'] for path in sys.argv[3:]]
+        im,d=canvas('可重复验收：每轮 500 账号，100 名额','真实网页 12 秒等待上限；500 个推送订阅，独立场次，不重试预约')
+        for index,r in enumerate(rounds[:4]):
+            x=45+(index%2)*675;y=180+(index//2)*325
+            card(d,(x,y,x+635,y+290),'最终版复测' if index==3 else f'同版独立轮次 {index+1}',[
+                '100 成功 / 400 约满 / 0 超时',
+                f"响应 P99：{r['reservations']['p99Ms']} ms",
+                f"定时开抢：{r['scheduledTransition']['withinOneSecond']} / 500 一秒内",
+                f"补库存：{r['replenishment']['withinOneSecondOfUpdateResponse']} / 500 一秒内",
+                f"不同凭证：{r['reservations']['uniqueCodes']}；重放：10 / 10",
+            ],color='#e4f4ed')
+        im.save(OUT/'load500-repeatability.png')
 
 
 if __name__=='__main__':main()

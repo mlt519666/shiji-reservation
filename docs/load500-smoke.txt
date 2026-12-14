@@ -1,7 +1,8 @@
+PASS cloud register/login, wrong-password rejection, booking/replay and atomic 120 welcome points
 PASS staff GET staff/me
-PASS staff GET admin?session=1797222709
+PASS staff GET admin?session=1
 PASS staff GET logs
-PASS staff GET stock-logs?session=1797222709
+PASS staff GET stock-logs?session=1
 PASS staff GET customer-admin
 PASS staff GET mall-admin
 PASS staff GET reminder-config
