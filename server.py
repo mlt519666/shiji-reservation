@@ -479,6 +479,7 @@ class Handler(SimpleHTTPRequestHandler):
     def reply(self, data, status=200, headers=None):
         payload=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status)
+        if self.close_connection:self.send_header('Connection','close')
         self.send_header('X-Read-Limit',str(RATE_LIMITS['read'][0]))
         self.send_header('X-Read-Window',str(RATE_LIMITS['read'][1]))
         for key,value in (headers or {}).items():self.send_header(key,value)
@@ -771,14 +772,36 @@ class Handler(SimpleHTTPRequestHandler):
         except OSError: return self.reply({'error':'存储暂时不可用，请重试'},503)
 
     def do_POST(self):
+        # Do not recycle a socket whose request body was rejected before reading.
+        self.close_connection=True
         if not self.limit(): return
         try:
             length = int(self.headers.get('Content-Length',0))
             if length<0: raise ValueError()
-            maximum=3*1024*1024 if self.path=='/api/banner' else 10000
+            internal=self.path=='/internal/reservations'
+            if internal and not secrets.compare_digest(self.headers.get('X-Reservation-Batch-Key',''),hmac.new(GATEWAY_KEY.encode(),b'reservation-batch',hashlib.sha256).hexdigest()):return self.reply({'error':'接口不存在'},404)
+            maximum=256*1024 if internal else 3*1024*1024 if self.path=='/api/banner' else 10000
             if length>maximum: return self.reply({'error':'请求过大'},413)
             data = json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError()
+            self.close_connection=self.request_version!='HTTP/1.1' or self.headers.get('Connection','').lower()=='close'
+            if internal:
+                if not os.environ.get('TURSO_DATABASE_URL'):return self.reply({'error':'接口不存在'},404)
+                requests=data.get('requests')
+                if not isinstance(requests,list) or not 1<=len(requests)<=500:raise ValueError()
+                results=[None]*len(requests);accepted=[];indices=[]
+                for index,item in enumerate(requests):
+                    if not isinstance(item,dict) or type(item.get('sid')) is not int or not isinstance(item.get('token'),str) or not 1<=len(item['token'])<=256 or not isinstance(item.get('ip'),str) or len(item['ip'])>64:raise ValueError()
+                    retry=rate_retry('/api/reserve',item['ip'])
+                    if retry:results[index]=(429,{'error':'操作过于频繁，请稍后重试','retryAfter':retry})
+                    elif customer_auth.required() and not wechat.configured():results[index]=(503,{'error':'正式微信账号尚未配置'})
+                    else:accepted.append((item['token'],item['sid']));indices.append(index)
+                if accepted:
+                    with connect() as db:
+                        outcomes=reservation_batch.execute(db,accepted,now(),self.user_limited_policy,(WELCOME_SESSION,WELCOME_POINTS) if WELCOME_POINTS>0 else None)
+                    for index,outcome in zip(indices,outcomes):results[index]=outcome
+                    STATUS_CACHE.clear()
+                return self.reply({'results':results})
             if self.path=='/api/reserve' and os.environ.get('TURSO_DATABASE_URL'):
                 sid=int(data.get('session',1))
                 # Welcome-point credit still uses the existing combined booking

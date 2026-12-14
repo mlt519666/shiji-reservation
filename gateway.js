@@ -97,6 +97,8 @@ function loadStatus(path) {
 }
 
 const streams=require('./status_stream').createStatusStreams(id=>loadStatus('/api/status?session='+id));
+const reservationIngress=require('./reservation_ingress').createReservationIngress({port:backendPort,key:gatewayKey,agent,reply:json,
+  invalidate(){generation++;cache.clear();streams.refreshAll();}});
 const server = http.createServer(async (request, response) => {
   const started = performance.now();
   runtime.active++;
@@ -123,6 +125,7 @@ const server = http.createServer(async (request, response) => {
   try {url = new URL(request.url, 'http://localhost');}
   catch {return json(response, 400, {error: '请求地址不正确'});}
   const headers = {...request.headers};
+  delete headers['x-reservation-batch-key'];
   delete headers['x-gateway-key'];
   delete headers['x-client-ip'];
   const remote = request.socket.remoteAddress;
@@ -133,6 +136,8 @@ const server = http.createServer(async (request, response) => {
   const clientIp = trusted && typeof forwarded === 'string' && net.isIP(forwarded) ? forwarded : remote;
   headers['X-Gateway-Key'] = gatewayKey;
   headers['X-Client-IP'] = clientIp;
+  if(url.pathname.startsWith('/internal/'))return json(response,404,{error:'接口不存在'});
+  if(process.env.TURSO_DATABASE_URL&&request.method==='POST'&&url.pathname==='/api/reserve')return reservationIngress.accept(request,response,clientIp);
   const publicRead = request.method === 'GET' && ['/api/status', '/api/sessions','/api/status-stream'].includes(url.pathname) && !headers.authorization;
   if (publicRead) {
     const retry = limited(clientIp);
@@ -219,4 +224,4 @@ setInterval(() => {
   for (const [key, value] of cache) if (value.expires < now) cache.delete(key);
 }, 30000).unref();
 process.stdin.resume();
-process.stdin.on('end', () => {streams.close();agent.destroy();statusAgent.destroy();if(edge)edge.close();server.close(); server.closeAllConnections();});
+process.stdin.on('end', () => {reservationIngress.close();streams.close();agent.destroy();statusAgent.destroy();if(edge)edge.close();server.close(); server.closeAllConnections();});

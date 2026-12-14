@@ -24,6 +24,26 @@ class Flows(unittest.TestCase):
         # Each test gets a fresh rate window; explicit limiter tests still exercise 429.
         with server.RATE_LOCK:server.RATE_BUCKETS.clear()
 
+    def test_http_keepalive_and_rejected_body(self):
+        import http.client
+        connection=http.client.HTTPConnection('127.0.0.1',self.http.backend.server_port,timeout=5)
+        try:
+            for _ in range(2):
+                connection.request('GET','/api/status?session=1')
+                response=connection.getresponse()
+                self.assertEqual(response.status,200);response.read()
+                self.assertFalse(response.will_close)
+            connection.putrequest('POST','/api/reserve')
+            connection.putheader('Content-Length','10001')
+            connection.endheaders()
+            response=connection.getresponse()
+            self.assertEqual(response.status,413)
+            self.assertEqual(response.getheader('Connection'),'close')
+            response.read()
+            connection.request('GET','/api/status?session=1')
+            response=connection.getresponse();self.assertEqual(response.status,200);response.read()
+        finally:connection.close()
+
     def request(self,path,data=None,token='test-super'):
         if path=='undo' and data is not None:data={'reason':'测试误核销',**data}
         req=urllib.request.Request(self.base+'/api/'+path,data=json.dumps(data).encode() if data is not None else None,headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+token} if token else {})})

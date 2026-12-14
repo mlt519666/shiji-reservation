@@ -18,13 +18,13 @@ def quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def execute(db, requests, current, limited):
+def execute(db, requests, current, limited, welcome=None):
     """Return (HTTP status, body) in input order. Caller owns database lock."""
     values=','.join('(?,?,?)' for _ in requests)
     parameters=[value for index,(token,sid) in enumerate(requests) for value in (index,customer_auth.digest(token),sid)]
     rows=db.execute(f'''WITH requests(ordinal,token_hash,sid) AS (VALUES {values})
       SELECT r.token_hash,r.sid,c.user,c.expires,p.phone,s.id AS found_session,
-        s.draft,s.paused,s.starts,s.ends,b.id,b.code,b.status,b.created,
+        s.draft,s.paused,s.starts,s.ends,s.location,b.id,b.code,b.status,b.created,
         s.capacity-s.held-(SELECT COUNT(*) FROM bookings WHERE session=s.id) AS remaining,
         EXISTS(SELECT 1 FROM blocked WHERE user=c.user) AS blocked_user,
         EXISTS(SELECT 1 FROM identity_blocks WHERE kind='openid'
@@ -34,6 +34,12 @@ def execute(db, requests, current, limited):
       LEFT JOIN customer_profiles p ON p.user=c.user
       LEFT JOIN sessions s ON s.id=r.sid
       LEFT JOIN bookings b ON b.user=c.user AND b.session=r.sid ORDER BY r.ordinal''',parameters).fetchall()
+    credits={}
+    if welcome and welcome[1]>0:
+        references=list({'WELCOME-'+row['user'] for row in rows if row['user'] and row['sid']==welcome[0]})
+        if references:
+            for credit in db.execute("SELECT * FROM points_ledger WHERE kind='earn' AND reference IN ("+','.join('?' for _ in references)+')',references):
+                credits[(credit['store'],credit['reference'])]=credit
     outcomes=[];pending=[];candidates=[]
     for row in rows:
         user=row['user'];sid=row['sid']
@@ -52,6 +58,10 @@ def execute(db, requests, current, limited):
             outcomes.append((409,{'error':'本场次尚未开放、暂停或已结束'}));continue
         if row['remaining']<=0:
             outcomes.append((409,{'error':'名额已约满'}));continue
+        if welcome and sid==welcome[0] and welcome[1]>0:
+            old=credits.get((row['location'],'WELCOME-'+user))
+            if old and (old['user']!=user or old['amount_cents']!=welcome[1]*100 or old['delta']!=welcome[1]):
+                outcomes.append((409,{'error':'该业务单号已登记，记录内容不一致'}));continue
         bid=secrets.token_urlsafe(16);code=secrets.token_hex(12).upper()
         pending.append((len(outcomes),bid,user,sid))
         outcomes.append(None)
@@ -60,6 +70,22 @@ def execute(db, requests, current, limited):
         # Two set-based writes per batch, regardless of its size. Rank eligible
         # distinct identities inside the transaction against authoritative stock.
         # Avoid hundreds of statements even when a driver pipelines the batch.
+        welcome_sql=''
+        if welcome and welcome[1]>0 and any(sid==welcome[0] for _,_,_,sid in pending):
+            welcome_sid,quantity=welcome
+            welcome_sql=f'''
+              CREATE TEMP TABLE reservation_awards(user TEXT PRIMARY KEY,store TEXT,reference TEXT);
+              INSERT INTO reservation_awards SELECT b.user,s.location,'WELCOME-'||b.user
+                FROM bookings b JOIN sessions s ON s.id=b.session
+                WHERE b.session={welcome_sid} AND b.id IN ({','.join(quote(bid) for _,bid,_,_ in pending)})
+                AND NOT EXISTS(SELECT 1 FROM points_ledger WHERE store=s.location AND reference='WELCOME-'||b.user AND kind='earn');
+              INSERT OR IGNORE INTO members(user,balance) SELECT user,0 FROM reservation_awards;
+              INSERT INTO points_ledger(user,store,reference,kind,amount_cents,delta,balance_after,created,actor)
+                SELECT a.user,a.store,a.reference,'earn',{quantity*100},{quantity},m.balance+{quantity},{current},'拾集门店'
+                FROM reservation_awards a JOIN members m ON m.user=a.user;
+              UPDATE members SET balance=balance+{quantity} WHERE user IN (SELECT user FROM reservation_awards);
+              DROP TABLE reservation_awards;
+            '''
         script=f'''BEGIN IMMEDIATE;
           WITH candidates(id,user,session,code,created,token_hash,ordinal) AS
             (VALUES {','.join(candidates)}),
@@ -76,6 +102,7 @@ def execute(db, requests, current, limited):
           INSERT INTO stock_logs(session,delta,held_delta,reason,actor,created)
             SELECT session,-1,0,'预约成功',user,{current} FROM bookings
             WHERE id IN ({','.join(quote(bid) for _,bid,_,_ in pending)});
+          {welcome_sql}
           COMMIT;'''
         # cursor.executescript sends a single Hrana pipeline, unlike executing
         # every statement as an individual remote round trip.

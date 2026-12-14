@@ -3,6 +3,7 @@ import importlib.util
 import customer_auth
 import cloud_database
 import reservation_batch
+import points
 
 
 @unittest.skipUnless(importlib.util.find_spec('libsql'),'Install libsql==0.1.11 for cloud-driver regression')
@@ -11,8 +12,9 @@ class CloudReservations(unittest.TestCase):
         import libsql
         self.db=cloud_database.Connection(libsql.connect(':memory:'))
         customer_auth.initialize(self.db)
+        points.initialize(self.db)
         self.db.executescript('''
-          CREATE TABLE sessions(id INTEGER PRIMARY KEY,capacity INTEGER,held INTEGER DEFAULT 0,
+          CREATE TABLE sessions(id INTEGER PRIMARY KEY,capacity INTEGER,held INTEGER DEFAULT 0,location TEXT DEFAULT '门店',
             starts INTEGER,ends INTEGER DEFAULT 0,draft INTEGER DEFAULT 0,paused INTEGER DEFAULT 0);
           CREATE TABLE bookings(id TEXT PRIMARY KEY,user TEXT,session INTEGER,code TEXT UNIQUE,
             status TEXT DEFAULT 'reserved',created INTEGER,UNIQUE(user,session));
@@ -63,6 +65,23 @@ class CloudReservations(unittest.TestCase):
         self.assertTrue(all(status==200 for status,_ in result))
         self.assertEqual(len({body['code'] for _,body in result}),1)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM stock_logs').fetchone()[0],1)
+
+    def test_welcome_credit_is_atomic_and_idempotent(self):
+        result=reservation_batch.execute(self.db,self.requests,2000,lambda *_:False,(1,120))
+        self.assertEqual(sum(status==200 for status,_ in result),100)
+        self.assertEqual(self.db.execute('SELECT COUNT(*),SUM(balance) FROM members').fetchone()[1],12000)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM points_ledger').fetchone()[0],100)
+        reservation_batch.execute(self.db,self.requests[:10],3000,lambda *_:False,(1,120))
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM points_ledger').fetchone()[0],100)
+        points.validate_backup(self.db)
+
+    def test_welcome_failure_rolls_back_booking_and_credit(self):
+        self.db.executescript("CREATE TRIGGER reject_credit BEFORE INSERT ON points_ledger BEGIN SELECT RAISE(ABORT,'credit rejected'); END;")
+        self.db.commit()
+        with self.assertRaises(Exception):
+            with self.db:reservation_batch.execute(self.db,self.requests[:2],2000,lambda *_:False,(1,120))
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM bookings').fetchone()[0],0)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM members').fetchone()[0],0)
 
     def test_failed_pipeline_rolls_back_entire_batch(self):
         self.db.executescript("""CREATE TRIGGER reject_second BEFORE INSERT ON bookings
