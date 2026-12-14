@@ -32,7 +32,7 @@ const {createReservationIngress}=require('./reservation_ingress');
     assert.equal(outcomes.filter(item=>item.status===409).length,0);
     delay=150;outcomes.length=0;
     submit('Bearer delayed-0','{"session":1}');
-    await new Promise(resolve=>setTimeout(resolve,50));
+    await new Promise(resolve=>setTimeout(resolve,90));
     for(let index=1;index<500;index++)submit('Bearer delayed-'+index,'{"session":1}');
     const delayedDeadline=Date.now()+3000;
     while(outcomes.length<500&&Date.now()<delayedDeadline)await new Promise(resolve=>setTimeout(resolve,10));

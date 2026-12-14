@@ -53,7 +53,12 @@ function createReservationIngress({port,key,agent,reply,invalidate}){
       if(!auth.startsWith('Bearer ')||auth.length<=7||auth.length>263)return reply(response,401,{error:'请先登录'});
       if(queue.length>=2048)return reply(response,503,{error:'预约请求较多，请稍后重试'});
       queue.push({token:auth.slice(7),sid,ip,response,enqueued:performance.now()});
-      if(!active&&!timer)timer=setTimeout(flush,20);
+      if(!active&&queue.length>=batchLimit){
+        if(timer)clearTimeout(timer);
+        flush();
+      }else if(!active&&!timer){
+        timer=setTimeout(flush,60);
+      }
     });
   }
   return {accept,close(){closed=true;if(timer)clearTimeout(timer);for(const item of queue)if(!item.response.destroyed)reply(item.response,503,{error:'服务正在重启，请重试'});queue=[];}};
