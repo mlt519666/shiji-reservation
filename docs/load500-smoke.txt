@@ -1,0 +1,28 @@
+PASS staff GET staff/me
+PASS staff GET admin?session=1797222709
+PASS staff GET logs
+PASS staff GET stock-logs?session=1797222709
+PASS staff GET customer-admin
+PASS staff GET mall-admin
+PASS staff GET reminder-config
+PASS staff GET reminders-admin
+PASS staff GET blocked
+PASS staff GET alert-events
+PASS staff GET health
+PASS staff GET backup-policy
+PASS staff GET user-limit
+PASS staff GET limits
+PASS staff GET backups
+PASS staff GET export-jobs
+PASS customer GET auth/me
+PASS customer GET my-bookings
+PASS customer GET ticket
+PASS customer GET member
+PASS customer GET mall
+PASS customer GET reminders
+PASS customer GET demo-shop/catalog
+PASS customer GET demo-shop/orders
+PASS customer/staff and anonymous ownership boundaries
+PASS QR, check-in, duplicate check-in, audited undo
+PASS points credit/replay, redemption/replay, QR, cancellation/refund, fulfillment/replay
+PASS order/address confirmation, unpaid rejection, draw and replay; no real payment

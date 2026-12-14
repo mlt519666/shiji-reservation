@@ -1,9 +1,11 @@
 import unittest
+import importlib.util
 import customer_auth
 import cloud_database
 import reservation_batch
 
 
+@unittest.skipUnless(importlib.util.find_spec('libsql'),'Install libsql==0.1.11 for cloud-driver regression')
 class CloudReservations(unittest.TestCase):
     def setUp(self):
         import libsql
@@ -70,6 +72,14 @@ class CloudReservations(unittest.TestCase):
             with self.db:self.run_batch(self.requests[:2])
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM bookings').fetchone()[0],0)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM stock_logs').fetchone()[0],0)
+
+    def test_cloud_waiting_slots_ignore_legacy_local_limit(self):
+        import server
+        from unittest.mock import patch
+        with patch.dict('os.environ',{'TURSO_DATABASE_URL':'configured','APP_WORKERS':'2','APP_CLOUD_WORKERS':'128'}):
+            http=server.WorkerServer(('127.0.0.1',0),server.Handler)
+            try:self.assertEqual(http.workers._max_workers,128)
+            finally:http.server_close()
 
 
 if __name__=='__main__':unittest.main()

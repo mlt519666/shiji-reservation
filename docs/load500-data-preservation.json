@@ -1,0 +1,40 @@
+{
+  "customer_passwords": {
+    "original": 2,
+    "unchanged": 2
+  },
+  "staff_passwords": {
+    "original": 1,
+    "unchanged": 1
+  },
+  "customer_profiles": {
+    "original": 2,
+    "unchanged": 2
+  },
+  "bookings": {
+    "original": 2,
+    "unchanged": 2
+  },
+  "members": {
+    "original": 2,
+    "unchanged": 2
+  },
+  "points_ledger": {
+    "original": 4,
+    "unchanged": 4
+  },
+  "redemptions": {
+    "original": 1,
+    "unchanged": 1
+  },
+  "demo_shop_orders": {
+    "original": 2,
+    "unchanged": 2
+  },
+  "finalLoadBookings": {
+    "rows": 100,
+    "distinctUsers": 100,
+    "distinctCodes": 100
+  },
+  "visibleLoadSessions": 0
+}
