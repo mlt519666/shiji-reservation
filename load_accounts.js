@@ -72,6 +72,8 @@ async function main() {
   const count=fixture.accounts.length;
   if (count!==500) throw Error('This acceptance run requires 500 distinct accounts');
   if (new Set(fixture.accounts.map(account=>account.user)).size!==count) throw Error('Accounts must be distinct');
+  const build=await request('client-config');
+  if(build.status!==200 || (fixture.expectedBuild && build.data.build!==fixture.expectedBuild)) throw Error('Expected deployment is not live');
   const warm=await request('sessions',undefined,fixture.staffToken);
   if (warm.status!==200) throw Error('Origin did not warm successfully');
   const session=warm.data.find(item=>item.id===fixture.session);
@@ -140,6 +142,7 @@ async function main() {
   for (const item of reservations) statusCounts[item.status]=(statusCounts[item.status]||0)+1;
   const report={
     when:new Date().toISOString(),base:fixture.base,session:session.id,accounts:count,
+    build:build.data.build,
     method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; public status polling every 300 ms; no reservation retry`,
     reservations:{statuses:statusCounts,success:winners.length,uniqueCodes:new Set(winners.map(item=>item.data.code)).size,
       p50Ms:percentile(reservations.map(item=>item.ms),.5),p95Ms:percentile(reservations.map(item=>item.ms),.95),
@@ -159,6 +162,8 @@ async function main() {
   const closed=await request('session',{...session,session:session.id,starts:start,
     ends:0,capacity:150,held:0,paused:true,draft:true,reason:'Acceptance complete'},fixture.staffToken);
   report.isolatedSessionHidden=closed.status===200;
+  const finalBuild=await request('client-config');
+  report.sameDeployment=finalBuild.status===200&&finalBuild.data.build===build.data.build;
   fs.writeFileSync(process.argv[3],JSON.stringify({report,samples},null,2));
   console.log(JSON.stringify(report,null,2));
   agent.destroy();

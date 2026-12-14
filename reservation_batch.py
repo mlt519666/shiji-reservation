@@ -34,7 +34,7 @@ def execute(db, requests, current, limited):
       LEFT JOIN customer_profiles p ON p.user=c.user
       LEFT JOIN sessions s ON s.id=r.sid
       LEFT JOIN bookings b ON b.user=c.user AND b.session=r.sid ORDER BY r.ordinal''',parameters).fetchall()
-    outcomes=[];pending=[];script=['BEGIN IMMEDIATE;']
+    outcomes=[];pending=[];candidates=[]
     for row in rows:
         user=row['user'];sid=row['sid']
         if not user or row['expires']<=current:
@@ -55,23 +55,31 @@ def execute(db, requests, current, limited):
         bid=secrets.token_urlsafe(16);code=secrets.token_hex(12).upper()
         pending.append((len(outcomes),bid,user,sid))
         outcomes.append(None)
-        # Capacity and identity are checked again inside the write transaction.
-        script.append(f'''INSERT INTO bookings(id,user,session,code,created)
-          SELECT {quote(bid)},{quote(user)},{sid},{quote(code)},{current}
-          FROM sessions s WHERE s.id={sid} AND s.draft=0 AND s.paused=0
-          AND s.starts<={current} AND (s.ends=0 OR s.ends>{current})
-          AND s.capacity-s.held>(SELECT COUNT(*) FROM bookings WHERE session=s.id)
-          AND EXISTS(SELECT 1 FROM customer_sessions WHERE token_hash={quote(row['token_hash'])}
-            AND user={quote(user)} AND expires>{current})
-          AND NOT EXISTS(SELECT 1 FROM bookings WHERE user={quote(user)} AND session={sid});''')
-        script.append(f'''INSERT INTO stock_logs(session,delta,held_delta,reason,actor,created)
-          SELECT {sid},-1,0,'预约成功',{quote(user)},{current}
-          FROM bookings WHERE id={quote(bid)};''')
+        candidates.append(f"({quote(bid)},{quote(user)},{sid},{quote(code)},{current},{quote(row['token_hash'])},{len(outcomes)})")
     if pending:
-        script.append('COMMIT;')
+        # Two set-based writes per batch, regardless of its size. Rank eligible
+        # distinct identities inside the transaction against authoritative stock.
+        # Avoid hundreds of statements even when a driver pipelines the batch.
+        script=f'''BEGIN IMMEDIATE;
+          WITH candidates(id,user,session,code,created,token_hash,ordinal) AS
+            (VALUES {','.join(candidates)}),
+          distinct_users AS (SELECT *,ROW_NUMBER() OVER(PARTITION BY user,session ORDER BY ordinal) AS duplicate_rank FROM candidates),
+          eligible AS (SELECT c.*,s.capacity-s.held-(SELECT COUNT(*) FROM bookings WHERE session=s.id) AS available
+            FROM distinct_users c JOIN sessions s ON s.id=c.session
+            WHERE duplicate_rank=1 AND s.draft=0 AND s.paused=0
+              AND s.starts<={current} AND (s.ends=0 OR s.ends>{current})
+              AND EXISTS(SELECT 1 FROM customer_sessions WHERE token_hash=c.token_hash AND user=c.user AND expires>{current})
+              AND NOT EXISTS(SELECT 1 FROM bookings WHERE user=c.user AND session=c.session)),
+          ranked AS (SELECT *,ROW_NUMBER() OVER(PARTITION BY session ORDER BY ordinal) AS stock_rank FROM eligible)
+          INSERT INTO bookings(id,user,session,code,created)
+            SELECT id,user,session,code,created FROM ranked WHERE stock_rank<=available;
+          INSERT INTO stock_logs(session,delta,held_delta,reason,actor,created)
+            SELECT session,-1,0,'预约成功',user,{current} FROM bookings
+            WHERE id IN ({','.join(quote(bid) for _,bid,_,_ in pending)});
+          COMMIT;'''
         # cursor.executescript sends a single Hrana pipeline, unlike executing
         # every statement as an individual remote round trip.
-        db.raw.cursor().executescript('\n'.join(script))
+        db.raw.cursor().executescript(script)
         pairs=' OR '.join('(user=? AND session=?)' for _ in pending)
         found=db.execute('SELECT * FROM bookings WHERE '+pairs,
                          [value for _,_,user,sid in pending for value in (user,sid)]).fetchall()
