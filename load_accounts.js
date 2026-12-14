@@ -31,12 +31,12 @@ function request(path, body, token, timeout=35000) {
     try {stream=h2[streamIndex++%h2.length].request(headers);} catch(error) {
       return resolve({status:0,ms:performance.now()-start,error:error.code});
     }
-    let status=0;const chunks=[];
-    stream.on('response',headers=>status=headers[':status']);
+    let status=0,timing;const chunks=[];
+    stream.on('response',headers=>{status=headers[':status'];timing=headers['server-timing'];});
     stream.on('data',chunk=>chunks.push(chunk));
     stream.on('end',()=>{
       let data;try{data=JSON.parse(Buffer.concat(chunks));}catch{data={error:'Non-JSON response'};}
-      resolve({status,ms:performance.now()-start,data,received:Date.now()});
+      resolve({status,ms:performance.now()-start,data,received:Date.now(),timing});
     });
     stream.on('error',error=>resolve({status:0,ms:performance.now()-start,error:error.code}));
     stream.on('close',()=>resolve({status:0,ms:performance.now()-start,error:'Stream closed without response'}));
@@ -79,8 +79,8 @@ async function main() {
   if (warm.status!==200) throw Error('Origin did not warm successfully');
   const session=warm.data.find(item=>item.id===fixture.session);
   if (!session) throw Error('Load-test session missing');
-  const clockSent=Date.now();
   const publicSessions=await request('sessions');
+  const clockSent=Date.now();
   const clock=await request('status?session='+publicSessions.data[0]?.id);
   if(clock.status!==200)throw Error('Could not calibrate release clock');
   const initialOffset=clock.data.serverTime-(clockSent+clock.received)/2;
@@ -94,7 +94,38 @@ async function main() {
   let polling=true;
   const firstAvailable=Array(count).fill(null);
   const offsets=Array(count).fill(0);
-  const pollers=fixture.accounts.map(async(_,index)=>{
+  const feeds=[],states=Array(count).fill(null);
+  let replenishing=false;
+  const replenish=Array(count).fill(null);
+  function openFeed(index){
+    const stream=h2[streamIndex++%h2.length].request({':path':'/api/status-stream?session='+session.id,':method':'GET'});
+    feeds.push(stream);let buffer='';
+    stream.on('data',chunk=>{
+      buffer+=chunk.toString();let end;
+      while((end=buffer.indexOf('\n\n'))>=0){
+        const frame=buffer.slice(0,end);buffer=buffer.slice(end+2);
+        if(!frame.startsWith('data: '))continue;
+        try{
+          const data=JSON.parse(frame.slice(6));states[index]=data;
+          samples.polls.push({account:index,status:200,received:Date.now(),ms:Math.max(0,Date.now()+initialOffset-data.serverTime)});
+          if(replenishing&&data.remaining>0)replenish[index]??=Date.now();
+        }catch{}
+      }
+    });
+    stream.on('error',()=>samples.polls.push({account:index,status:0,ms:0}));
+    stream.end();
+  }
+  if(fixture.sse){
+    if(!h2.length)throw Error('SSE acceptance requires HTTP/2 transport');
+    fixture.accounts.forEach((_,index)=>openFeed(index));
+  }
+  const renderTimer=fixture.sse?setInterval(()=>{
+    states.forEach((data,index)=>{
+      const serverNow=Date.now()+initialOffset;
+      if(data&&!data.paused&&data.remaining>0&&serverNow>=data.starts)firstAvailable[index]??=serverNow-data.starts;
+    });
+  },100):null;
+  const pollers=(fixture.sse?[]:fixture.accounts).map(async(_,index)=>{
     while (polling) {
       const sent=Date.now();
       const result=await request('status?session='+session.id);
@@ -110,10 +141,11 @@ async function main() {
     }
   });
   await sleep(Math.max(0,localStart-Date.now()+1000));
+  const readySubscribers=states.filter(Boolean).length;
   const gate=Date.now();
   const reservations=await Promise.all(fixture.accounts.map(async(account,index)=>{
     const result=await request('reserve',{session:session.id},account.token);
-    samples.reservations.push({account:index,status:result.status,ms:result.ms,error:result.data?.error||result.error});
+    samples.reservations.push({account:index,status:result.status,ms:result.ms,timing:result.timing,error:result.data?.error||result.error});
     return {index,...result};
   }));
   const reservationDuration=Date.now()-gate;
@@ -128,9 +160,13 @@ async function main() {
     return same;
   }));
   const full=await request('status?session='+session.id);
-  let replenish=Array(count).fill(null);
+  if(fixture.sse){
+    const deadline=Date.now()+5000;
+    while(states.some(data=>!data||data.remaining!==0)&&Date.now()<deadline)await sleep(50);
+  }
+  const subscribersSawFull=!fixture.sse||states.every(data=>data&&data.remaining===0);
   let watch=true;
-  const watchers=fixture.accounts.map(async(_,index)=>{
+  const watchers=(fixture.sse?[]:fixture.accounts).map(async(_,index)=>{
     while(watch) {
       const result=await request('status?session='+session.id);
       if (result.status===200&&result.data.remaining>0) replenish[index]??=Date.now();
@@ -139,6 +175,7 @@ async function main() {
     }
   });
   await sleep(1200);
+  replenishing=true;
   const updateStarted=Date.now();
   const update=await request('session',{...session,session:session.id,starts:start,
     ends:0,capacity:150,held:0,paused:false,draft:false,reason:'Acceptance replenishment'},fixture.staffToken);
@@ -146,12 +183,15 @@ async function main() {
   await sleep(2500);
   watch=false;
   await Promise.all(watchers);
+  if(renderTimer)clearInterval(renderTimer);
+  feeds.forEach(stream=>stream.close());
   const statusCounts={};
   for (const item of reservations) statusCounts[item.status]=(statusCounts[item.status]||0)+1;
   const report={
     when:new Date().toISOString(),base:fixture.base,session:session.id,accounts:count,
     build:build.data.build,
-    method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; public status polling every ${pollMs} ms; no reservation retry`,
+    ...(fixture.sse?{readySubscribers,subscribersSawFull}:{}),
+    method:`500 pre-created authenticated accounts; ${h2.length?'HTTP/2 over four connections':'HTTP/1.1'}; one simultaneous reservation gate; ${fixture.sse?'500 independent SSE subscriptions and 100ms client rendering':`public status polling every ${pollMs} ms`}; no reservation retry`,
     loadGenerator:{eventLoopMaxMs:Math.round(eventLoop.max/1e6),eventLoopP99Ms:Math.round(eventLoop.percentile(99)/1e6)},
     reservations:{statuses:statusCounts,success:winners.length,uniqueCodes:new Set(winners.map(item=>item.data.code)).size,
       p50Ms:percentile(reservations.map(item=>item.ms),.5),p95Ms:percentile(reservations.map(item=>item.ms),.95),
@@ -163,7 +203,7 @@ async function main() {
       p99Ms:percentile(samples.polls.map(item=>item.ms),.99)},
     stock:{status:full.status,remaining:full.data?.remaining},
     duplicateReplay:{checked:duplicates.length,passed:duplicates.filter(Boolean).length},
-    replenishment:{validBaseline:full.status===200&&full.data.remaining===0,status:update.status,updateRequestMs:updateFinished-updateStarted,
+    replenishment:{validBaseline:full.status===200&&full.data.remaining===0&&subscribersSawFull,status:update.status,updateRequestMs:updateFinished-updateStarted,
       observed:replenish.filter(Boolean).length,
       withinOneSecondOfUpdateResponse:replenish.filter(value=>value&&value-updateFinished<=1000).length,
       p99FromResponseMs:percentile(replenish.filter(Boolean).map(value=>Math.max(0,value-updateFinished)),.99)},

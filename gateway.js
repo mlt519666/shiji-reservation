@@ -96,6 +96,7 @@ function loadStatus(path) {
   });
 }
 
+const streams=require('./status_stream').createStatusStreams(id=>loadStatus('/api/status?session='+id));
 const server = http.createServer(async (request, response) => {
   const started = performance.now();
   runtime.active++;
@@ -132,12 +133,13 @@ const server = http.createServer(async (request, response) => {
   const clientIp = trusted && typeof forwarded === 'string' && net.isIP(forwarded) ? forwarded : remote;
   headers['X-Gateway-Key'] = gatewayKey;
   headers['X-Client-IP'] = clientIp;
-  const publicRead = request.method === 'GET' && ['/api/status', '/api/sessions'].includes(url.pathname) && !headers.authorization;
+  const publicRead = request.method === 'GET' && ['/api/status', '/api/sessions','/api/status-stream'].includes(url.pathname) && !headers.authorization;
   if (publicRead) {
     const retry = limited(clientIp);
     if (retry) return json(response, 429, {error: '操作过于频繁，请稍后重试', retryAfter: retry}, {'Retry-After': retry});
     headers['X-Gateway-Key'] = gatewayKey;
   }
+  if(publicRead&&url.pathname==='/api/status-stream')return streams.subscribe(url.searchParams.get('session')||'1',response);
   if (publicRead && url.pathname === '/api/status') {
     try {
       const key = url.pathname + url.search;
@@ -166,8 +168,10 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'POST' && source.statusCode >= 200 && source.statusCode < 300) {
       generation++;
       cache.clear();
+      streams.refreshAll();
     }
     const outputHeaders = {...source.headers};
+    outputHeaders['server-timing']=(outputHeaders['server-timing']?outputHeaders['server-timing']+', ':'')+'upstream;dur='+(performance.now()-started).toFixed(1);
     if(process.env.EDGE_KIND==='go'){
       outputHeaders['X-Edge-Read-Limit']=readLimit;
       outputHeaders['X-Edge-Read-Window']=readWindow;
@@ -213,4 +217,4 @@ setInterval(() => {
   for (const [key, value] of cache) if (value.expires < now) cache.delete(key);
 }, 30000).unref();
 process.stdin.resume();
-process.stdin.on('end', () => {if(edge)edge.close();server.close(); server.closeAllConnections();});
+process.stdin.on('end', () => {streams.close();if(edge)edge.close();server.close(); server.closeAllConnections();});

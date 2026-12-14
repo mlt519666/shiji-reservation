@@ -98,8 +98,8 @@ class ReservationBatch:
 
     def submit(self,token,sid):
         future=Future()
-        try:self.queue.put_nowait((token,sid,future))
-        except queue.Full:return 503,{'error':'预约请求较多，请稍后重试'}
+        try:self.queue.put_nowait((token,sid,future,time.monotonic()))
+        except queue.Full:return 503,{'error':'预约请求较多，请稍后重试'},''
         return future.result(timeout=25)
 
     def run(self):
@@ -110,9 +110,15 @@ class ReservationBatch:
                 try:batch.append(self.queue.get(timeout=max(0,deadline-time.monotonic())))
                 except queue.Empty:break
             try:
+                lock_started=time.monotonic()
                 with self.connect() as db:
-                    outcomes=execute(db,[(token,sid) for token,sid,_ in batch],int(time.time()*1000),self.limited)
+                    db_started=time.monotonic()
+                    outcomes=execute(db,[(token,sid) for token,sid,_,_ in batch],int(time.time()*1000),self.limited)
+                completed=time.monotonic()
                 self.invalidate()
             except Exception:
                 outcomes=[(503,{'error':'系统繁忙，请重试'}) for _ in batch]
-            for (_,_,future),outcome in zip(batch,outcomes):future.set_result(outcome)
+                completed=time.monotonic();db_started=completed
+            for (_,_,future,enqueued),outcome in zip(batch,outcomes):
+                timing=f'batch;desc="{len(batch)}";dur={(completed-enqueued)*1000:.1f}, db;dur={(completed-db_started)*1000:.1f}, lock;dur={(db_started-lock_started)*1000:.1f}'
+                future.set_result((*outcome,timing))

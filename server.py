@@ -475,11 +475,12 @@ class Handler(SimpleHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(15)
 
-    def reply(self, data, status=200):
+    def reply(self, data, status=200, headers=None):
         payload=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header('X-Read-Limit',str(RATE_LIMITS['read'][0]))
         self.send_header('X-Read-Window',str(RATE_LIMITS['read'][1]))
+        for key,value in (headers or {}).items():self.send_header(key,value)
         if status==429: self.send_header('Retry-After',str(data.get('retryAfter',1)))
         self.send_header('Content-Length',str(len(payload)))
         self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(payload)
@@ -789,8 +790,8 @@ class Handler(SimpleHTTPRequestHandler):
                     with RESERVATION_BATCH_LOCK:
                         if RESERVATION_BATCH is None:
                             RESERVATION_BATCH=reservation_batch.ReservationBatch(connect,self.user_limited_policy,STATUS_CACHE.clear)
-                    status,result=RESERVATION_BATCH.submit(header[7:],sid)
-                    return self.reply(result,status)
+                    status,result,timing=RESERVATION_BATCH.submit(header[7:],sid)
+                    return self.reply(result,status,{'Server-Timing':timing})
             if self.path in ('/api/demo-shop/create','/api/demo-shop/simulate-payment','/api/demo-shop/draw','/api/demo-shop/checkout','/api/demo-shop/draw-batch'):
                 if customer_auth.required() or wechat.configured():
                     return self.reply({'error':'门店商品暂未开放'},404)

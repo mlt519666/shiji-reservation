@@ -8,6 +8,24 @@ function customerLabel(value, fallback = '') {
 const publicActivityTitle = title => customerLabel(title,'门店快闪');
 const publicActivityLocation = location => customerLabel(location,'门店');
 const activityArtwork = '/ui-art/popup-collectors.webp';
+let statusStream=null,streamSession=null,streamHealthy=false;
+function connectStatusStream(){
+  if(typeof EventSource==='undefined')return;
+  if(statusStream&&streamSession===selected)return;
+  statusStream?.close();streamHealthy=false;streamSession=selected;
+  const requested=selected;
+  statusStream=new EventSource('/api/status-stream?session='+requested);
+  statusStream.onmessage=event=>{
+    if(requested!==selected)return;
+    try{
+      const next=JSON.parse(event.data);
+      if(next.id!==requested||!Number.isFinite(next.serverTime))return;
+      state=next;streamHealthy=true;
+      showSessionInfo(state);$('remaining').textContent=state.remaining;render();
+    }catch{streamHealthy=false;}
+  };
+  statusStream.onerror=()=>{streamHealthy=false;};
+}
 $('eventBanner').onerror = () => {
   if ($('eventBanner').getAttribute('src') !== activityArtwork) $('eventBanner').src = activityArtwork;
 };
@@ -86,6 +104,7 @@ function chooseSession(id) {
     button.setAttribute('aria-pressed', String(button.dataset.venue === session.location));
   }
   showSessionInfo(session);
+  connectStatusStream();
   recoverTicket();
   $('activityBooking').disabled = false;
   $('activityNext').disabled = false;
@@ -101,6 +120,7 @@ async function sync() {
     if (!response.ok) throw Error('同步失败');
     const next = await response.json();
     if (requested !== selected) return;
+    if(streamHealthy&&state&&next.serverTime<state.serverTime)return;
     state = next;
     offset = state.serverTime - (start + Date.now()) / 2;
     showSessionInfo(state);
@@ -179,7 +199,7 @@ $('reserve').onclick = async () => {
   }
 };
 setInterval(render,100);
-setInterval(()=>{if(!document.hidden && $('activityDialog').open)sync();},500);
+setInterval(()=>{if(!document.hidden && $('activityDialog').open&&!streamHealthy)sync();},500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && $('activityDialog').open)sync();});
 async function refreshTicket(){if(!ticketCode||!$('memberDialog').open)return;const code=ticketCode,request=++ticketRequest;try{const r=await customerFetch('/api/ticket?code='+encodeURIComponent(code),{signal:AbortSignal.timeout(12000)});const t=await r.json();if(code!==ticketCode||request!==ticketRequest||!$('memberDialog').open)return;if(!r.ok)throw Error(t.error);$('qr').src=t.image;$('ticketStatus').textContent=t.status==='verified'?'已核销':'二维码每15秒刷新，到店扫码';}catch(e){if(code!==ticketCode||request!==ticketRequest)return;$('qr').removeAttribute('src');$('ticketStatus').textContent='二维码更新失败，请检查网络后重试';}}
 async function sessions() {
